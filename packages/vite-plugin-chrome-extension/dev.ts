@@ -2,6 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { createHash, randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
+import { parse, type ParserPlugin } from "@babel/parser";
+import { transformAsync } from "@babel/core";
 import {
   build,
   loadConfigFromFile,
@@ -13,7 +16,13 @@ import {
   type ViteDevServer,
 } from "vite";
 import type { InputOption, OutputBundle, OutputOptions, RollupWatcher } from "rollup";
-import type { ChromeExtensionOptions, Manifest } from "./index.js";
+import {
+  REACT_REFRESH_PREAMBLE_ID,
+  manifestContentScriptEntries,
+  reactPackageOf,
+  type ChromeExtensionOptions,
+  type Manifest,
+} from "./index.js";
 import { contentHmrRuntimeSource, prepareContentHmr, type ContentHmrEntry } from "./content-hmr.js";
 
 export const DEV_CLIENT_FILE = "chrome-extension-dev-client.js";
@@ -22,6 +31,246 @@ export const DEV_STATUS_PATH = "/__chrome_extension_dev_status__";
 export const DEV_HELLO_EVENT = "chrome-extension:dev:hello";
 export const DEV_RELOAD_EVENT = "chrome-extension:dev:reload";
 export const DEV_BUILD = Symbol("chrome-extension-dev-build");
+
+export { REACT_REFRESH_PREAMBLE_ID };
+const REACT_REFRESH_PREAMBLE_SOURCE = `import * as RefreshRuntime from "react-refresh/runtime";
+const scope = globalThis;
+scope.__chromeExtensionRefreshRuntime ||= RefreshRuntime;
+// React only injects its renderer when a DevTools hook exists, and content
+// script worlds do not have one, so a minimal hook is created before React
+// initializes.
+const install = () => {
+  if (scope.__chromeExtensionRefreshInstalled) return;
+  scope.__chromeExtensionRefreshInstalled = true;
+  if (!scope.__REACT_DEVTOOLS_GLOBAL_HOOK__) {
+    scope.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
+      supportsFiber: true,
+      renderers: new Map(),
+      inject(renderer) {
+        const id = this.renderers.size + 1;
+        this.renderers.set(id, renderer);
+        return id;
+      },
+      onCommitFiberRoot() {},
+      onPostCommitFiberRoot() {},
+      onCommitFiberUnmount() {},
+      isDisabled: false,
+      checkDCE() {},
+    };
+  }
+  RefreshRuntime.injectIntoGlobalHook(scope);
+  scope.__vite_plugin_react_preamble_installed__ = true;
+};
+install();
+scope.$RefreshReg$ = (type, id) => {
+  install();
+  return RefreshRuntime.register(type, id);
+};
+scope.$RefreshSig$ = () => {
+  install();
+  return RefreshRuntime.createSignatureFunctionForTransform();
+};
+`;
+
+/** Virtual module that reuses the React root of a container across replacements. */
+export const REACT_DOM_CLIENT_SHIM_ID = "\0chrome-extension-react-dom-client-shim";
+const REACT_DOM_CLIENT_SHIM_SOURCE = `import * as client from "react-dom/client";
+const roots = (globalThis.__chromeExtensionReactRoots ||= new Map());
+function reuse(container, create) {
+  const existing = roots.get(container);
+  if (existing) return existing;
+  const root = create();
+  const proxy = new Proxy(root, {
+    get(target, property, receiver) {
+      if (property === "unmount") {
+        return () => {
+          if (roots.get(container) === proxy) roots.delete(container);
+          return target.unmount();
+        };
+      }
+      const value = Reflect.get(target, property, receiver);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  roots.set(container, proxy);
+  return proxy;
+}
+export function createRoot(container, options) {
+  return reuse(container, () => client.createRoot(container, options));
+}
+export function hydrateRoot(container, initialChildren, options) {
+  return reuse(container, () => client.hydrateRoot(container, initialChildren, options));
+}
+export const version = client.version;
+`;
+
+const isReactDomClientSpecifier = (value: unknown) =>
+  value === "react-dom/client" || value === "react-dom/client.js";
+
+function parserPluginsFor(file: string): ParserPlugin[] {
+  if (/\.tsx?$/.test(file)) return ["typescript", "jsx"];
+  if (/\.[jt]sx$/.test(file)) return ["jsx"];
+  return [];
+}
+
+/** Static import specifiers of a module, including `export ... from` and dynamic imports. */
+export function importSpecifiers(code: string, file: string): string[] {
+  const specifiers = new Set<string>();
+  let ast;
+  try {
+    ast = parse(code, { sourceType: "unambiguous", plugins: parserPluginsFor(file) });
+  } catch {
+    return [];
+  }
+  const visit = (node: unknown): void => {
+    if (!node || typeof node !== "object") return;
+    const candidate = node as {
+      type?: string;
+      source?: { value?: unknown };
+      callee?: { type?: string };
+      arguments?: Array<{ type?: string; value?: unknown }>;
+    };
+    if (
+      (candidate.type === "ImportDeclaration" ||
+        candidate.type === "ExportNamedDeclaration" ||
+        candidate.type === "ExportAllDeclaration") &&
+      typeof candidate.source?.value === "string"
+    ) {
+      specifiers.add(candidate.source.value);
+    }
+    if (
+      candidate.type === "CallExpression" &&
+      candidate.callee?.type === "Import" &&
+      candidate.arguments?.[0]?.type === "StringLiteral" &&
+      typeof candidate.arguments[0].value === "string"
+    ) {
+      specifiers.add(candidate.arguments[0].value);
+    }
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "loc" || key === "start" || key === "end") continue;
+      if (Array.isArray(value)) value.forEach(visit);
+      else visit(value);
+    }
+  };
+  visit(ast.program);
+  return [...specifiers];
+}
+
+interface RefreshResolveContext {
+  resolve(source: string, importer: string): Promise<{ id: string } | null> | { id: string } | null;
+}
+
+/**
+ * Development-only React Fast Refresh for content scripts. The transform is
+ * scoped to the module graph of the content-script entries so extension pages
+ * and the worker keep their existing output.
+ */
+export function createReactRefreshPlugin(entries: string[], root: string): Plugin {
+  const graph = new Set<string>();
+  const entrySet = new Set(entries);
+  let detected = false;
+  let refreshBabel: any;
+  const loadRefreshBabel = () => {
+    if (refreshBabel) return refreshBabel;
+    for (const base of [root, path.dirname(new URL(import.meta.url).pathname)]) {
+      try {
+        refreshBabel = createRequire(path.join(base, "package.json"))("react-refresh/babel");
+        return refreshBabel;
+      } catch {
+        // Fall back to the plugin's own dependency.
+      }
+    }
+    throw new Error('[chrome-extension] React Fast Refresh requires "react-refresh". Install it in the project or the plugin package.');
+  };
+  const injectPreamble = () => ({
+    name: "chrome-extension-react-refresh-preamble",
+    visitor: {
+      Program(programPath: { unshiftContainer: (key: string, node: unknown) => void }) {
+        programPath.unshiftContainer("body", {
+          type: "ImportDeclaration",
+          specifiers: [],
+          source: { type: "StringLiteral", value: REACT_REFRESH_PREAMBLE_ID },
+        });
+      },
+    },
+  });
+  // Bundled export names are minified, so the root cache is applied by
+  // rewriting the import instead of patching module exports.
+  const rewriteClientImports = () => ({
+    name: "chrome-extension-react-dom-client-shim",
+    visitor: {
+      "ImportDeclaration|ExportNamedDeclaration|ExportAllDeclaration"(path: { node: { source?: { value?: unknown } } }) {
+        if (path.node.source && isReactDomClientSpecifier(path.node.source.value)) {
+          path.node.source.value = REACT_DOM_CLIENT_SHIM_ID;
+        }
+      },
+      CallExpression(path: { node: { callee?: { type?: string }; arguments?: Array<{ type?: string; value?: unknown }> } }) {
+        const [argument] = path.node.arguments || [];
+        if (path.node.callee?.type === "Import" && argument?.type === "StringLiteral" && isReactDomClientSpecifier(argument.value)) {
+          argument.value = REACT_DOM_CLIENT_SHIM_ID;
+        }
+      },
+    },
+  });
+  return {
+    name: "chrome-extension-react-refresh",
+    enforce: "pre",
+    async buildStart(this: RefreshResolveContext) {
+      const queue = [...entries];
+      while (queue.length > 0) {
+        const file = queue.pop() as string;
+        if (graph.has(file)) continue;
+        graph.add(file);
+        let code: string;
+        try {
+          code = await fs.promises.readFile(file, "utf8");
+        } catch {
+          continue;
+        }
+        for (const specifier of importSpecifiers(code, file)) {
+          const resolved = await this.resolve(specifier, file);
+          const id = resolved?.id;
+          if (!id) continue;
+          const normalized = id.replaceAll("\\", "/");
+          if (normalized.includes("/node_modules/")) {
+            if (/\/node_modules\/react(?:-dom)?\//.test(normalized)) detected = true;
+            continue;
+          }
+          if (/\.(?:[cm]?[jt]sx?)$/.test(normalized)) queue.push(id);
+        }
+      }
+    },
+    resolveId(source) {
+      if (source === REACT_REFRESH_PREAMBLE_ID) return REACT_REFRESH_PREAMBLE_ID;
+      if (source === REACT_DOM_CLIENT_SHIM_ID) return REACT_DOM_CLIENT_SHIM_ID;
+      return null;
+    },
+    load(id) {
+      if (id === REACT_REFRESH_PREAMBLE_ID) return REACT_REFRESH_PREAMBLE_SOURCE;
+      if (id === REACT_DOM_CLIENT_SHIM_ID) return REACT_DOM_CLIENT_SHIM_SOURCE;
+      return null;
+    },
+    async transform(code, id) {
+      if (!detected) return null;
+      const file = id.split("?")[0];
+      if (!graph.has(file)) return null;
+      const result = await transformAsync(code, {
+        filename: file,
+        babelrc: false,
+        configFile: false,
+        parserOpts: { plugins: parserPluginsFor(file) as any },
+        plugins: [
+          [loadRefreshBabel(), { skipEnvCheck: true }],
+          rewriteClientImports(),
+          ...(entrySet.has(file) ? [injectPreamble()] : []),
+        ],
+        sourceMaps: true,
+      });
+      if (!result?.code) return null;
+      return { code: result.code, map: result.map };
+    },
+  } as Plugin;
+}
 
 interface ReloadState {
   session: string;
@@ -166,7 +415,7 @@ function appendConnectSource(value: unknown, source: string): string {
 }
 
 /** Fingerprint only extension registration/runtime inputs, excluding page bundles. */
-export function extensionReloadSnapshot(manifest: Manifest, bundle: OutputBundle, publicDir: string | false, managedContent = new Set<number>()): string {
+export function extensionReloadSnapshot(manifest: Manifest, bundle: OutputBundle, publicDir: string | false, managedContent = new Set<number>(), dynamicFiles: string[] = []): string {
   const snapshotManifest = structuredClone(manifest);
   const managedResources = new Set<string>();
   const collect = (file: string) => {
@@ -212,6 +461,9 @@ export function extensionReloadSnapshot(manifest: Manifest, bundle: OutputBundle
       for (const entry of [...(script.js || []), ...(script.css || [])]) visit(entry);
     }
   }
+  // Dynamic scripts are registered at runtime, so any change reloads the
+  // extension and lets the worker register them again.
+  for (const file of dynamicFiles) visit(file);
   const hash = createHash("sha256").update(JSON.stringify(snapshotManifest));
   for (const [file, source] of [...files].sort(([left], [right]) => left.localeCompare(right))) hash.update(file).update(source);
   return hash.digest("hex");
@@ -291,7 +543,19 @@ export function createDevOutputPlugin(
         (fileName, source) => { this.emitFile({ type: "asset", fileName, source }); },
         (message) => { this.warn(message); },
       ) : undefined;
-      const runtimeSnapshot = extensionReloadSnapshot(originalManifest, bundle, publicDir, new Set(entries?.map((entry) => Number(entry.id.slice("content-".length)))));
+      const dynamicMap = bundle["chrome-extension-dynamic-scripts.json"];
+      const dynamicFiles = dynamicMap?.type === "asset"
+        ? Object.values((JSON.parse(String(dynamicMap.source)) as { scripts: Record<string, { js: string[] }> }).scripts)
+            .flatMap((script) => script.js)
+        : [];
+      const managedIds = new Set((entries ?? []).map((entry) => Number(entry.id.replace('content-', ''))));
+      const runtimeSnapshot = extensionReloadSnapshot(
+        originalManifest,
+        bundle,
+        publicDir,
+        managedIds,
+        dynamicFiles,
+      );
       snapshot?.(runtimeSnapshot, entries, extensionPageSnapshot(bundle));
       const current = { ...connection(), ...(entries ? { contentScripts: entries, runtimeSnapshot } : {}) };
       const background = manifest.background as { service_worker?: string; type?: string } | undefined;
@@ -433,18 +697,48 @@ export async function configureExtensionDevServer(
       : undefined;
     const config = loaded ? mergeConfig(loaded.config, server.config.inlineConfig) : copyDevConfig(originalConfig);
     const plugins = await withoutExtensionPlugin(config.plugins || []);
+    const contentHmr = !Array.isArray(options.contentScripts) && options.contentScripts?.hmr === true;
+    const contentEntries = contentHmr
+      ? manifestContentScriptEntries(server.config.root, manifest)
+          .filter((entry) => entry.field === "js" && fs.existsSync(entry.absolute))
+          .map((entry) => entry.absolute)
+      : [];
+    const refreshPlugins = contentEntries.length > 0
+      ? [createReactRefreshPlugin(contentEntries, server.config.root)]
+      : [];
     const userOutput = config.build?.rollupOptions?.output;
     const stagedOutput = (output: OutputOptions | undefined): OutputOptions => ({
       ...output,
       dir: staging,
       file: undefined,
     });
+    // React must live in its own chunk so a content-script replacement can
+    // reuse the module instances instead of re-evaluating them.
+    const withReactVendor = (output: OutputOptions | undefined): OutputOptions => {
+      const staged = stagedOutput(output);
+      if (contentEntries.length === 0) return staged;
+      const user = output?.manualChunks;
+      if (user && typeof user !== "function") return staged;
+      return {
+        ...staged,
+        manualChunks: (id, meta) => {
+          // The preamble must evaluate before React, so it needs its own chunk.
+          if (id === REACT_REFRESH_PREAMBLE_ID) return "chrome-extension-react-refresh-preamble";
+          const name = reactPackageOf(id);
+          // The refresh runtime must evaluate before React so the preamble can
+          // install the global hook first.
+          if (name === "react-refresh") return "chrome-extension-react-refresh-runtime";
+          if (name) return "chrome-extension-react-vendor";
+          return user ? user(id, meta) : undefined;
+        },
+      };
+    };
     const inline: InlineConfig = {
       ...config,
       configFile: false,
       root: fs.existsSync(server.config.root) ? fs.realpathSync(server.config.root) : server.config.root,
       mode: server.config.mode,
-      plugins: [...plugins, createExtensionPlugin({ ...options, manifest, liveReload: false }), createDevOutputPlugin(
+      plugins: [...plugins, ...refreshPlugins, createExtensionPlugin({ ...options, manifest, liveReload: false }), createDevOutputPlugin(
         () => resolveReloadConnection(server, state),
         (value, entries, pages) => { pendingSnapshots.push(value); pendingPageSnapshots.push(pages || ""); state.contentScripts = entries; },
         !Array.isArray(options.contentScripts) && options.contentScripts?.hmr === true && options.contentScripts.standalone !== false,
@@ -455,8 +749,8 @@ export async function configureExtensionDevServer(
           ...config.build?.rollupOptions,
           input: resolveDevInput(config.build?.rollupOptions?.input, server.config.root),
           output: Array.isArray(userOutput)
-            ? userOutput.map(stagedOutput)
-            : stagedOutput(userOutput),
+            ? userOutput.map(withReactVendor)
+            : withReactVendor(userOutput),
         },
         outDir: staging,
         watch: {},

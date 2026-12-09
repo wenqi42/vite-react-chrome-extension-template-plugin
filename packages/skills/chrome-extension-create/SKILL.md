@@ -1,6 +1,6 @@
 ---
 name: chrome-extension-create
-description: "Create and validate a React TypeScript Chrome extension with the project generator, including optional ESLint, Prettier and CSS/Less/Sass tooling."
+description: "Create and validate a React TypeScript Chrome extension with the project generator, including optional ESLint, Prettier, Tailwind CSS and CSS/Less/Sass tooling."
 ---
 
 # Create a Chrome extension
@@ -22,10 +22,11 @@ The `create` command accepts a directory and these independent flags:
 ```text
 --eslint | --no-eslint
 --prettier | --no-prettier
+--tailwind | --no-tailwind
 --css | --less | --sass
 ```
 
-Without flags, the CLI asks for the optional tools and stylesheet format. It rejects non-empty targets, invalid names, unknown options and conflicting choices.
+Without flags, the CLI asks for the optional tools, Tailwind CSS and the stylesheet format. It rejects non-empty targets, invalid names, unknown options and conflicting choices. Unattended runs must pass every choice as a flag.
 
 ## Local unpublished package
 
@@ -50,7 +51,7 @@ Use a local file dependency instead of publishing when global linking is unsuita
 
 ## Generated project
 
-The template includes popup, options and background entries, Tailwind CSS 4, `@types/chrome`, TypeScript checks and Vite scripts. ESLint, Prettier and the selected stylesheet preprocessor are added only when requested.
+The template includes four self-contained page modules (`modules/popup`, `modules/options`, `modules/sidepanel`, `modules/devtools`), a `modules/background/background.ts` worker, `public/_locales/en` and `public/_locales/zh_CN` message catalogs, `@types/chrome`, TypeScript checks and Vite scripts. The Manifest declares `default_locale: 'en'` with `__MSG_extName__` / `__MSG_extDescription__` and the `sidePanel` permission; the CLI writes the project name into both catalogs. Pages read copy with `chrome.i18n.getMessage` and fall back to built-in English text. Tailwind CSS 4 is included by default; `--no-tailwind` removes `tailwindcss` and `@tailwindcss/postcss`, sets `tailwind: false` in the generated Vite config and ships a plain stylesheet, so the utility classes in the template components no longer apply. ESLint, Prettier and the selected stylesheet preprocessor are added only when requested, and the stylesheet choice applies to all four page modules. Page stylesheets are named after their module (`assets/css/popup.css` and so on), and deleting a module directory removes the corresponding Manifest entry.
 
 Run the tools that exist in the generated project:
 
@@ -66,12 +67,15 @@ npm run verify:extension -- --dist dist
 
 Run `npm run dev`, wait for the first successful extension build, enable Developer mode in `chrome://extensions` and load `dist`. Page-only edits refresh extension pages. Worker, content-script or Manifest edits reload the extension and close existing extension pages; reopen them to inspect the new output. Refresh matching host pages after content-script edits. `liveReload: false` keeps ordinary Vite preview only.
 
-That is the template's default behavior. If the user needs in-place content updates, enable `contentScripts: { hmr: true }` and use the plugin client lifecycle to dispose old side effects and explicitly preserve data. Consult the plugin skill's content HMR guidance; do not promise automatic state preservation for an arbitrary existing script or framework.
+That is the template's default behavior. The template ships no content script; add one through `contentScripts` before discussing content updates. If the user needs in-place content updates, enable `contentScripts: { hmr: true }` and use the plugin client lifecycle to dispose old side effects and explicitly preserve data. When that content-script module graph includes React, React Fast Refresh is built in: components update in place with hooks state preserved, and a container keeps a single React root. Consult the plugin skill's content HMR guidance; do not promise automatic state preservation for an arbitrary existing script, for non-React frameworks or for extension pages.
 
-For browser evidence use Chrome for Testing and the repository smoke script:
+For browser evidence use Chrome for Testing and the repository smoke scripts (Node.js 22+):
 
 ```bash
 npm run test:dev-reload -- --chrome /path/to/chrome-for-testing
+npm run test:content-hmr -- --chrome /path/to/chrome-for-testing
+npm run test:react-refresh -- --chrome /path/to/chrome-for-testing
+npm run test:acceptance -- --chrome /path/to/chrome-for-testing
 ```
 
 Do not describe HTTP rendering as Chrome runtime validation. Report the generated project path, selected tools, exact checks, browser version and any content-script or MAIN-world limitation.

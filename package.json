@@ -6,7 +6,8 @@
   "description": "A Vite plugin and create command for building React Chrome extensions.",
   "workspaces": [
     "packages/*",
-    "examples/*"
+    "examples/*",
+    "site"
   ],
   "scripts": {
     "lint": "eslint . --max-warnings 0",
@@ -20,16 +21,22 @@
     "build:example": "npm run build --workspace @example/basic-extension",
     "build:vanilla-example": "npm run build --workspace @example/vanilla-extension",
     "generate:permissions": "npm run build:scripts && node dist/scripts/generate-chrome-permission-map.js",
+    "verify:permission-map": "node scripts/verify-permission-map.mjs",
     "verify:extension": "npm run build:scripts && node dist/scripts/verify-extension-build.js",
     "test:unit": "vitest run",
     "test:dev-reload": "node scripts/dev-reload-smoke.mjs",
     "test:coverage": "vitest run --coverage",
     "test:vitest": "npm run test:coverage",
     "build:network-example": "npm run build --workspace @example/network-rewrite-extension",
+    "site:dev": "npm run dev --workspace @extension-template-plugin/site",
+    "site:build": "npm run build --workspace @extension-template-plugin/site",
+    "site:check": "npm run typecheck --workspace @extension-template-plugin/site",
     "test:network-rewrite": "node scripts/network-rewrite-smoke.mjs",
     "test:acceptance": "node scripts/acceptance.mjs",
     "test:doctor": "node scripts/doctor-smoke.mjs",
     "test:content-hmr": "node scripts/content-hmr-smoke.mjs",
+    "test:react-refresh": "node scripts/react-refresh-smoke.mjs",
+    "test:dynamic-scripts": "node scripts/dynamic-scripts-smoke.mjs",
     "test:content-client-package": "node scripts/content-client-package-smoke.mjs",
     "doctor": "npm run build --workspace @vite-react-chrome-extension/plugin && node packages/vite-plugin-chrome-extension/dist/doctor.js"
   },

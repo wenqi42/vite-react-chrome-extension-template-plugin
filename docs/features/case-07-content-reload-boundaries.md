@@ -59,7 +59,9 @@ void defineContentScript('example-editor', ({ data, signal, onDispose }) => {
 
 ## 限制与回退
 
-HMR 需要源码实际调用生命周期注册。插件不能自动推断任意脚本的 DOM、监听器和定时器清理，也不会自动序列化框架状态；React/Vue Fast Refresh 不在此接口的保证范围内。
+HMR 需要源码实际调用生命周期注册。插件不能自动推断任意脚本的 DOM、监听器和定时器清理，也不会自动序列化框架状态。
+
+content script 模块图包含 React 时，插件内置 React Fast Refresh：组件实现原地替换并保留 hooks state，hook 签名变化时按 React Refresh 语义重置该组件 state，同一 container 复用同一个 React root。`@babel/core` 与 `react-refresh` 是插件内置依赖。模块级副作用仍需显式清理；使用 Fast Refresh 时 cleanup 不应卸载需要保留 state 的 root。Vue 等其它框架的 Fast Refresh 不在保证范围内。
 
 不兼容条目会发出诊断并保留完整 reload 路径，例如未注册生命周期的 JavaScript、非 standalone 的模块输出，以及 `match_about_blank` / `match_origin_as_fallback` 等不能安全复现的匹配方式。完整 reload 不会清理已注入脚本对旧宿主文档的影响；此时刷新匹配宿主网页。不要用宿主刷新作为原地 HMR 的成功证据。
 

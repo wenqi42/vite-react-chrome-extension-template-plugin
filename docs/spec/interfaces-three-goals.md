@@ -54,6 +54,6 @@ defineContentScript(
 - `content-hmr.ts` 导出 `prepareContentHmr(manifest, bundle, publicDir, emit, warn): ContentHmrEntry[]`。输入为 Manifest、Rollup 输出资源图及可选 public 目录；原地调整开发 Manifest，通过 `emit(fileName, source)` 输出本地注入文件。无法安全更新的条目发出 warning 并保留完整 reload 路径。
 - `ContentHmrEntry` 包含 `id`、`js: string[]`、`css: string`、`hash`、`matches/excludeMatches/includeGlobs/excludeGlobs: string[]`、`world: 'ISOLATED' | 'MAIN'` 和 `allFrames: boolean`。
 - `contentHmrRuntimeSource(entries): string` 返回可在 Chrome worker 环境执行的表达式，执行结果为 `(nextEntries) => Promise<void>` 更新函数；运行时依赖 `chrome.runtime`、`chrome.tabs` 和 `chrome.scripting`。可用可观察的浏览器 API 模拟验证行为，无需读取函数内部。
-- `dev.ts` 的 `extensionReloadSnapshot(manifest, bundle, publicDir, managedContent?: Set<number>): string` 为注册/运行输入指纹；受管理的 content 独占资源变更不应改变该值，background、Manifest 注册字段或非受管理内容变化应改变。
+- `dev.ts` 的 `extensionReloadSnapshot(manifest, bundle, publicDir, managedContent?: Set<number>, dynamicFiles?: string[]): string` 为注册/运行输入指纹；受管理的 content 独占资源变更不应改变该值，background、Manifest 注册字段、非受管理内容或动态入口变化应改变。
 
 以上辅助接口只固定可测试输入/输出，不允许据实现细节调整验收预期。与页面共享的运行输入修改仍按验收标准触发完整 reload；真实浏览器证据仍为独立条件。

@@ -35,6 +35,13 @@ export async function verifyExtensionInChrome({ dist, chrome, evidenceDir }) {
     assert.ok(manifest.action?.default_popup, 'generated extension must declare its popup')
     const optionsPath = manifest.options_ui?.page ?? manifest.options_page
     assert.ok(optionsPath, 'generated extension must declare its options page')
+    assert.ok(manifest.side_panel?.default_path, 'generated extension must declare its side panel')
+    assert.ok(manifest.devtools_page, 'generated extension must declare its DevTools page')
+    assert.ok(manifest.permissions?.includes('sidePanel'), 'generated extension must request the sidePanel permission')
+    assert.equal(manifest.default_locale, 'en', 'generated extension must declare its default locale')
+    const defaultMessages = JSON.parse(await readFile(path.join(extensionDirectory, '_locales/en/messages.json'), 'utf8'))
+    assert.ok(defaultMessages.extName?.message, 'default locale must define extName')
+    assert.ok(defaultMessages.extDescription?.message, 'default locale must define extDescription')
 
     await mkdir(path.join(profile, 'Default'), { recursive: true })
     await writeFile(path.join(profile, 'Default', 'Preferences'), JSON.stringify({
@@ -92,7 +99,12 @@ export async function verifyExtensionInChrome({ dist, chrome, evidenceDir }) {
       })
     }, extensionId), 'enable-error-collection-and-reload')
 
-    for (const [name, entry] of [['popup', manifest.action.default_popup], ['options', optionsPath]]) {
+    for (const [name, entry] of [
+      ['popup', manifest.action.default_popup],
+      ['options', optionsPath],
+      ['sidepanel', manifest.side_panel.default_path],
+      ['devtools', manifest.devtools_page],
+    ]) {
       const page = await context.newPage()
       page.on('requestfailed', request => {
         result.errors.push({ context: name, message: `${request.url()}: ${request.failure()?.errorText}` })
@@ -105,8 +117,14 @@ export async function verifyExtensionInChrome({ dist, chrome, evidenceDir }) {
       const text = await page.locator('body').innerText()
       assert.ok(text.trim().length > 0, `${name} must visibly render`)
       const runtimeManifest = await page.evaluate(() => globalThis.chrome.runtime.getManifest())
-      assert.equal(runtimeManifest.name, manifest.name)
+      // Chrome resolves __MSG_key__ placeholders at runtime.
+      const expectedName = /^__MSG_[\w]+__$/.test(manifest.name)
+        ? defaultMessages[manifest.name.slice(6, -2)]?.message
+        : manifest.name
+      assert.equal(runtimeManifest.name, expectedName)
       assert.equal(runtimeManifest.version, manifest.version)
+      const localizedName = await page.evaluate(() => globalThis.chrome.i18n.getMessage('extName'))
+      assert.equal(localizedName, defaultMessages.extName.message, `${name} must resolve the localized extension name`)
       result.contexts.push({ type: name, url: page.url(), visibleText: text })
       result.checks.push({ name: `${name}-rendered`, status: 'PASS' })
       const pong = await bounded(page.evaluate(() => globalThis.chrome.runtime.sendMessage({ type: 'PING' })), `${name} background response`)

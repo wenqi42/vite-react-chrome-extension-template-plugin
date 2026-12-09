@@ -1,3 +1,5 @@
+import { matchesUrl } from './url-pattern'
+
 type RewriteRule = {
   id: string
   enabled: boolean
@@ -17,13 +19,19 @@ type State = {
 type ResponseHeader = { name: string; value?: string; binaryValue?: string }
 type DebuggerEvent = { requestId: string; request: { url: string; method?: string }; responseStatusCode?: number; responseHeaders?: ResponseHeader[]; responseErrorReason?: string; resourceType?: string }
 type ScriptResult = string | { body?: string; headers?: ResponseHeader[] } | ResponseHeader[] | undefined
+type ScriptLog = { seq: number; level: string; text: string; kind: string; url: string }
+type RuntimeMessage = { type?: string; rules?: RewriteRule[]; since?: number; level?: unknown; text?: unknown; kind?: unknown; url?: unknown }
 
 const STORAGE_KEY = 'network-rewrite-rules'
+const MAX_SCRIPT_LOGS = 200
 const state: State = {
   attachedTabId: null, tabTitle: '', rules: [],
   stats: { matched: 0, rewritten: 0, failed: 0 }, lastError: '', lastUrl: '',
 }
+const scriptLogs: ScriptLog[] = []
+let scriptLogSeq = 0
 let offscreenPromise: Promise<void> | undefined
+
 
 async function loadRules() {
   const stored = await chrome.storage.local.get(STORAGE_KEY)
@@ -80,7 +88,7 @@ async function attachActive(rules: RewriteRule[]) {
 
 function matches(rule: RewriteRule, event: DebuggerEvent) {
   if (!rule.enabled) return false
-  if (rule.urlContains && !event.request.url.includes(rule.urlContains)) return false
+  if (!matchesUrl(rule.urlContains, event.request.url)) return false
   if (rule.resourceTypes.length && !rule.resourceTypes.some(type => type.toLowerCase() === event.resourceType?.toLowerCase())) return false
   return true
 }
@@ -111,17 +119,30 @@ function removeBodyLengthHeaders(headers: ResponseHeader[]) {
   return headers.filter(header => !['content-length', 'content-encoding', 'transfer-encoding'].includes(header.name.toLowerCase()))
 }
 
-async function executeScript(code: string, body: string, headers: ResponseHeader[], request: DebuggerEvent) {
+async function executeScript(code: string, body: string, headers: ResponseHeader[], request: DebuggerEvent, kind: 'header' | 'body') {
   await ensureOffscreen()
   const response = await chrome.runtime.sendMessage({
     type: 'RUN_SANDBOX_SCRIPT',
     code,
     body,
     headers,
+    kind,
     request: { url: request.request.url, resourceType: request.resourceType, statusCode: request.responseStatusCode },
   }) as { ok: boolean; result?: ScriptResult; error?: string }
   if (!response?.ok) throw new Error(response?.error || 'Sandbox script failed')
   return response.result
+}
+
+function recordScriptLog(message: RuntimeMessage) {
+  if (typeof message.level !== 'string' || typeof message.text !== 'string') return
+  scriptLogs.push({
+    seq: ++scriptLogSeq,
+    level: message.level,
+    text: message.text,
+    kind: typeof message.kind === 'string' ? message.kind : '',
+    url: typeof message.url === 'string' ? message.url : '',
+  })
+  if (scriptLogs.length > MAX_SCRIPT_LOGS) scriptLogs.splice(0, scriptLogs.length - MAX_SCRIPT_LOGS)
 }
 
 function applyHeaderScript(headers: ResponseHeader[], result: ScriptResult): ResponseHeader[] {
@@ -151,10 +172,10 @@ async function rewritePausedRequest(source: chrome.debugger.Debuggee, event: Deb
     let headers = responseHeaders(event.responseHeaders)
     let bodyChanged = false
     for (const rule of activeRules) {
-      if (rule.headerScript.trim()) headers = applyHeaderScript(headers, await executeScript(rule.headerScript, body, headers, event))
+      if (rule.headerScript.trim()) headers = applyHeaderScript(headers, await executeScript(rule.headerScript, body, headers, event, 'header'))
       if (rule.bodyScript.trim()) {
         if (!isTextResponse(headers)) throw new Error('Body scripts only support text responses.')
-        const result = await executeScript(rule.bodyScript, body, headers, event)
+        const result = await executeScript(rule.bodyScript, body, headers, event, 'body')
         if (typeof result === 'string') { body = result; bodyChanged = true }
         else if (result && typeof result === 'object' && !Array.isArray(result)) {
           if (typeof result.body === 'string') { body = result.body; bodyChanged = true }
@@ -184,13 +205,26 @@ const initialized = loadRules()
 void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(error => {
   state.lastError = `Unable to enable the toolbar side panel: ${String(error)}`
 })
-chrome.runtime.onMessage.addListener((message: { type?: string; rules?: RewriteRule[] }, _sender, sendResponse) => {
-  if (!['GET_STATE', 'SAVE_RULES', 'ATTACH_ACTIVE', 'DETACH'].includes(message?.type || '')) return false
+chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResponse) => {
+  if (message?.type === 'SCRIPT_LOG') {
+    recordScriptLog(message)
+    sendResponse({ ok: true })
+    return false
+  }
+  if (!['GET_STATE', 'SAVE_RULES', 'ATTACH_ACTIVE', 'DETACH', 'GET_LOGS', 'CLEAR_LOGS'].includes(message?.type || '')) return false
   void (async () => {
     await initialized
     if (message.type === 'SAVE_RULES') await saveRules(message.rules || [])
     if (message.type === 'ATTACH_ACTIVE') await attachActive(message.rules || [])
     if (message.type === 'DETACH') await detach()
+    if (message.type === 'GET_LOGS') {
+      const since = Number(message.since) || 0
+      return { logs: scriptLogs.filter(log => log.seq > since), seq: scriptLogSeq }
+    }
+    if (message.type === 'CLEAR_LOGS') {
+      scriptLogs.length = 0
+      return { logs: [], seq: scriptLogSeq }
+    }
     return state
   })().then(data => sendResponse({ ok: true, data }))
     .catch(error => sendResponse({ ok: false, error: String(error) }))

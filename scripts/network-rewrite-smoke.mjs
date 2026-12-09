@@ -22,7 +22,7 @@ await fs.mkdir(evidenceRoot, { recursive: true })
 const temporary = await fs.realpath(await fs.mkdtemp(path.join(keep ? evidenceRoot : os.tmpdir(), 'network-rewrite-smoke-')))
 const profile = path.join(temporary, 'profile')
 await fs.mkdir(profile)
-const evidence = { startedAt: new Date().toISOString(), dist, checks: [], contexts: [], errors: [], assertions: [] }
+const evidence = { startedAt: new Date().toISOString(), dist, checks: [], contexts: [], errors: [], scriptConsoleErrors: [], assertions: [] }
 const binary = Buffer.from([0, 1, 127, 128, 192, 255, 13, 10, 0, 248])
 const originalText = 'ORIGINAL BODY 你好 🌍'
 const server = createServer((request, response) => {
@@ -46,7 +46,7 @@ const server = createServer((request, response) => {
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
 const origin = `http://127.0.0.1:${server.address().port}`
 let chrome, socket, stderr = '', nextId = 0
-const pending = new Map(), sessions = new Map(), contextKeys = new Set()
+const pending = new Map(), sessions = new Map(), sessionUrls = new Map(), contextKeys = new Set()
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
 async function waitFor(check, label, timeout = 15000) {
   const deadline = Date.now() + timeout
@@ -70,6 +70,8 @@ async function attach(targetId) {
   if (sessions.has(targetId)) return sessions.get(targetId)
   const { sessionId } = await request('Target.attachToTarget', { targetId, flatten: true })
   sessions.set(targetId, sessionId)
+  const target = (await targets()).find(item => item.targetId === targetId)
+  if (target) sessionUrls.set(sessionId, target.url)
   await request('Runtime.enable', {}, sessionId)
   await request('Log.enable', {}, sessionId).catch(() => {})
   return sessionId
@@ -136,7 +138,11 @@ try {
     } else if (message.method === 'Runtime.exceptionThrown') {
       evidence.errors.push({ sessionId: message.sessionId, error: message.params.exceptionDetails.exception?.description || message.params.exceptionDetails.text })
     } else if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') {
-      evidence.errors.push({ sessionId: message.sessionId, error: message.params.args.map(item => item.value || item.description).join(' ') })
+      const entry = { sessionId: message.sessionId, target: sessionUrls.get(message.sessionId), error: message.params.args.map(item => item.value || item.description).join(' ') }
+      // Scripts run inside the sandbox iframe and their console.error output is
+      // user-authored content, not an extension runtime error.
+      if (entry.target?.endsWith('/sandbox.html')) evidence.scriptConsoleErrors.push(entry)
+      else evidence.errors.push(entry)
     } else if (message.method === 'Runtime.executionContextCreated') {
       const context = message.params.context
       const key = `${message.sessionId}:${context.id}`
@@ -254,6 +260,81 @@ try {
   const redirect = await fetchPage('/api/redirect')
   assert.equal(redirect.status, 200); assert.equal(redirect.body, `${originalText} changed`)
   check('bodyless and redirect responses complete without hanging', { empty, redirect })
+
+  // Wildcard URL matching keeps every other character literal.
+  await saveRule({ urlContains: '*/api/te*t', headerScript: `return [...headers,{name:'x-added',value:'wildcard'}]`, bodyScript: '' })
+  const wildcard = await fetchPage()
+  assert.equal(wildcard.header, 'wildcard')
+  check('wildcard URL pattern rewrites the matching request', wildcard)
+  await saveRule({ urlContains: '*/api/te?t', headerScript: `return [...headers,{name:'x-added',value:'literal'}]`, bodyScript: '' })
+  const literal = await fetchPage()
+  assert.equal(literal.header, null); assert.equal(literal.body, originalText)
+  check('regular expression metacharacters in URL contains stay literal', literal)
+
+  // Script console: sandbox console output is forwarded to an extension page.
+  await saveRule({ urlContains: '/api/', headerScript: `console.log('header log', headers.length); return headers`, bodyScript: `console.warn('body log'); console.error('script error level'); return body` })
+  assert.equal((await fetchPage()).body, originalText)
+  await evaluate(panel, `document.querySelector('[data-action="console"]').click()`)
+  const consoleTarget = await waitFor(async () => (await targets()).find(target => target.url === `${extensionOrigin}/modules/console/index.html`)?.targetId, 'script console page')
+  await waitFor(async () => /header log/.test(await evaluate(consoleTarget, 'document.body.innerText')), 'forwarded script logs')
+  const consoleText = await evaluate(consoleTarget, 'document.body.innerText')
+  assert.match(consoleText, /body log/)
+  assert.match(consoleText, /script error level/)
+  check('script console page shows forwarded sandbox console output', consoleText)
+  await evaluate(consoleTarget, `document.querySelector('#clear').click()`)
+  await waitFor(async () => /0 log\(s\)/.test(await evaluate(consoleTarget, 'document.body.innerText')), 'script console cleared')
+  check('script console Clear empties the log view')
+
+  // Export reads the editor, including input that was never saved.
+  const exported = await evaluate(panel, `(async () => {
+    const blobs = []
+    const original = URL.createObjectURL
+    URL.createObjectURL = blob => { blobs.push(blob); return original.call(URL, blob) }
+    document.querySelector('[data-field="urlContains"]').value = '/api/exported'
+    document.querySelector('#export').click()
+    URL.createObjectURL = original
+    return JSON.parse(await blobs[0].text())
+  })()`)
+  assert.equal(exported.version, 1)
+  assert.equal(exported.rules.length, 1)
+  assert.equal(exported.rules[0].urlContains, '/api/exported')
+  check('Export rules writes a versioned document from the editor', exported)
+
+  // Import replaces the editor; saved rules only change after Save rules.
+  const panelSession = await attach(panel)
+  const fileInputNode = async () => (await request('DOM.querySelector', {
+    nodeId: (await request('DOM.getDocument', {}, panelSession)).root.nodeId, selector: '#import-file',
+  }, panelSession)).nodeId
+  const importFile = async file => {
+    await request('DOM.setFileInputFiles', { files: [file], nodeId: await fileInputNode() }, panelSession)
+    await evaluate(panel, `document.querySelector('#import-file').dispatchEvent(new Event('change', { bubbles: true }))`)
+  }
+  const importedPath = path.join(temporary, 'imported-rules.json')
+  await fs.writeFile(importedPath, JSON.stringify({ version: 1, rules: [{ id: 'imported', enabled: true, urlContains: '*/api/*', resourceTypes: ['Fetch', 'XHR'], headerScript: `return [...headers,{name:'x-added',value:'imported'}]`, bodyScript: '' }] }))
+  await importFile(importedPath)
+  await waitFor(async () => (await evaluate(panel, `document.querySelector('[data-field="urlContains"]').value`)) === '*/api/*', 'imported rule in editor')
+  assert.match(await evaluate(panel, `document.querySelector('#status').textContent`), /Imported 1 rule/)
+  assert.equal((await evaluate(panel, `chrome.runtime.sendMessage({type:'GET_STATE'})`)).data.rules[0].urlContains, '/api/')
+  check('Import replaces the editor and leaves saved rules untouched')
+  await evaluate(panel, `document.querySelector('#save').click()`)
+  await waitFor(async () => (await evaluate(panel, `chrome.runtime.sendMessage({type:'GET_STATE'})`)).data.rules[0].urlContains === '*/api/*', 'imported rules saved')
+  evidence.importedRules = (await evaluate(panel, `chrome.runtime.sendMessage({type:'GET_STATE'})`)).data.rules
+  const imported = await fetchPage()
+  evidence.importedResponse = imported
+  evidence.importedState = await evaluate(panel, `chrome.runtime.sendMessage({type:'GET_STATE'})`).then(state => ({ stats: state.data.stats, lastError: state.data.lastError, lastUrl: state.data.lastUrl }))
+  assert.equal(imported.header, 'imported')
+  check('saved imported rules rewrite matching requests', imported)
+
+  const invalidPath = path.join(temporary, 'invalid-rules.json')
+  await fs.writeFile(invalidPath, '{ not json')
+  await importFile(invalidPath)
+  await waitFor(async () => /Import failed/.test(await evaluate(panel, `document.querySelector('#status').textContent`)), 'import error surfaced')
+  assert.equal(await evaluate(panel, `document.querySelector('[data-field="urlContains"]').value`), '*/api/*')
+  check('invalid import keeps the editor and reports an error')
+
+  // Later checks expect the header-only rule with the appended body.
+  await saveRule({ urlContains: '/api/', headerScript: 'return headers', bodyScript: `return body + ' changed'` })
+
   await evaluate(panel, `document.querySelector('#attach').click()`)
   await waitFor(async () => /No tab attached|未附加/i.test(await panelText()), 'UI detach reflected')
   assert.equal((await fetchPage()).body, originalText)
@@ -279,10 +360,17 @@ try {
   assert.match(await panelText(), /No tab attached|未附加/i)
   check('restricted page is rejected with understandable error')
   await screenshot('panel.png')
+  await evaluate(panel, `document.querySelector('[data-action="devtools"]').click()`)
+  const devtoolsTab = await waitFor(async () => (await targets()).find(target => target.url.startsWith('chrome://extensions'))?.targetId, 'chrome://extensions tab')
+  evidence.devtoolsTabUrl = (await targets()).find(target => target.targetId === devtoolsTab)?.url
+  await request('Target.closeTarget', { targetId: devtoolsTab })
+  check('DevTools button opens the extension management page', evidence.devtoolsTabUrl)
   await monitorExtension()
   evidence.extensionContexts = await evaluate(worker.targetId, 'chrome.runtime.getContexts({})')
   assert.deepEqual(evidence.errors, [])
+  assert.ok(evidence.scriptConsoleErrors.some(entry => entry.error.includes('script error level')), 'script console.error reaches the sandbox console')
   check('no unhandled exception or console.error in observed runtime contexts')
+  check('script console.error stays in the sandbox context', evidence.scriptConsoleErrors)
   evidence.result = 'PASS'
 } catch (error) {
   evidence.targets = socket?.readyState === WebSocket.OPEN ? await targets().catch(()=>[]) : []
@@ -302,6 +390,7 @@ try {
   if (socket?.readyState === WebSocket.OPEN) await request('Browser.close').catch(() => {})
   socket?.close()
   if (chrome?.exitCode === null) chrome.kill('SIGTERM')
+  server.closeAllConnections?.()
   await new Promise(resolve => server.close(resolve))
   if (!keep) await fs.rm(temporary, { recursive: true, force: true })
 }

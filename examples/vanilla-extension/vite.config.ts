@@ -17,6 +17,7 @@ export default defineConfig({
   },
   plugins: [
     chromeExtension({
+      tailwind: false,
       manifest: {
         name: "Vanilla Vite Extension",
         description: "A framework-agnostic DOM smoke-test extension.",

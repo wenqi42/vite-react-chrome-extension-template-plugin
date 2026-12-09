@@ -10,18 +10,18 @@ const templateDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 
 async function main() {
   if (command === '--help' || command === '-h') {
-    console.log('Usage: create-vite-react-chrome-extension create [directory] [--eslint|--no-eslint] [--prettier|--no-prettier] [--css|--less|--sass]')
+    console.log('Usage: create-vite-react-chrome-extension create [directory] [--eslint|--no-eslint] [--prettier|--no-prettier] [--tailwind|--no-tailwind] [--css|--less|--sass]')
     return
   }
   if (command !== 'create') throw new Error('Usage: create-vite-react-chrome-extension create [directory]')
   const flags = new Set(args.filter(arg => arg.startsWith('--')))
-  const allowed = ['--eslint', '--no-eslint', '--prettier', '--no-prettier', '--css', '--less', '--sass']
+  const allowed = ['--eslint', '--no-eslint', '--prettier', '--no-prettier', '--tailwind', '--no-tailwind', '--css', '--less', '--sass']
   for (const flag of flags) {
     if (!allowed.includes(flag)) throw new Error(`Unknown option: ${flag}`)
   }
   const positional = args.filter(arg => !arg.startsWith('--'))
   if (positional.length > 1) throw new Error('Only one project directory is allowed.')
-  for (const tool of ['eslint', 'prettier']) {
+  for (const tool of ['eslint', 'prettier', 'tailwind']) {
     if (flags.has(`--${tool}`) && flags.has(`--no-${tool}`)) throw new Error(`Conflicting options for ${tool}`)
   }
   const styleFlags = ['--css', '--less', '--sass'].filter(flag => flags.has(flag))
@@ -65,8 +65,19 @@ async function main() {
         console.log('Please enter css, less or sass.')
       }
     }
+    async function chooseTailwind() {
+      if (flags.has('--tailwind')) return true
+      if (flags.has('--no-tailwind')) return false
+      while (true) {
+        const answer = (await ask('Enable Tailwind CSS? (Y/n): ')).toLowerCase()
+        if (['', 'y', 'yes'].includes(answer)) return true
+        if (['n', 'no'].includes(answer)) return false
+        console.log('Please enter y or n.')
+      }
+    }
     const eslint = await choose('eslint')
     const prettier = await choose('prettier')
+    const tailwind = await chooseTailwind()
     const style = styleFlags[0]?.slice(2) || await chooseStyle()
     fs.mkdirSync(targetDir, { recursive: true })
     fs.cpSync(templateDir, targetDir, { recursive: true })
@@ -75,18 +86,35 @@ async function main() {
     packageJson.name = name
     packageJson.devDependencies[style === 'less' ? 'less' : style === 'sass' ? 'sass' : 'postcss'] =
       style === 'less' ? '^4.4.0' : style === 'sass' ? '^1.93.2' : '^8.5.6'
-    const sourceStyle = path.join(targetDir, 'modules/popup/popup.css')
-    const stylePath = path.join(targetDir, `modules/popup/popup.${style}`)
-    fs.renameSync(sourceStyle, stylePath)
-    for (const moduleName of ['popup', 'options']) {
-      const entryPath = path.join(targetDir, `modules/${moduleName}/index.tsx`)
-      fs.writeFileSync(
-        entryPath,
-        fs.readFileSync(entryPath, 'utf8').replace(`'./${moduleName}.css'`, `'./${moduleName}.${style}'`),
-      )
+    const pageModules = ['popup', 'options', 'sidepanel', 'devtools']
+    for (const moduleName of pageModules) {
+      const moduleDir = path.join(targetDir, `modules/${moduleName}`)
+      fs.renameSync(path.join(moduleDir, `${moduleName}.css`), path.join(moduleDir, `${moduleName}.${style}`))
+      const entryPath = path.join(moduleDir, 'index.tsx')
+      const entry = fs.readFileSync(entryPath, 'utf8')
+      if (!entry.includes(`'./${moduleName}.css'`)) throw new Error(`Template modules/${moduleName}/index.tsx no longer imports ./${moduleName}.css.`)
+      fs.writeFileSync(entryPath, entry.replace(`'./${moduleName}.css'`, `'./${moduleName}.${style}'`))
     }
-    fs.renameSync(path.join(targetDir, 'modules/options/options.css'), path.join(targetDir, `modules/options/options.${style}`))
+    for (const locale of ['en', 'zh_CN']) {
+      const messagesPath = path.join(targetDir, `public/_locales/${locale}/messages.json`)
+      const messages = JSON.parse(fs.readFileSync(messagesPath, 'utf8'))
+      if (!messages.extName) throw new Error(`Template _locales/${locale}/messages.json no longer contains extName.`)
+      messages.extName.message = name
+      fs.writeFileSync(messagesPath, `${JSON.stringify(messages, null, 2)}\n`)
+    }
     const optionalDir = path.resolve(templateDir, '../optional')
+    if (!tailwind) {
+      delete packageJson.devDependencies.tailwindcss
+      delete packageJson.devDependencies['@tailwindcss/postcss']
+      const plainCss = fs.readFileSync(path.join(optionalDir, style === 'sass' ? 'plain.sass' : 'plain.css'), 'utf8')
+      for (const moduleName of pageModules) {
+        fs.writeFileSync(path.join(targetDir, `modules/${moduleName}/${moduleName}.${style}`), plainCss)
+      }
+      const viteConfigPath = path.join(targetDir, 'vite.config.ts')
+      const viteConfig = fs.readFileSync(viteConfigPath, 'utf8')
+      if (!viteConfig.includes('chromeExtension({')) throw new Error('Template vite.config.ts no longer contains chromeExtension({).')
+      fs.writeFileSync(viteConfigPath, viteConfig.replace('chromeExtension({', 'chromeExtension({\n      tailwind: false,'))
+    }
     if (eslint) {
       Object.assign(packageJson.devDependencies, {
         eslint: '^9.39.0', '@eslint/js': '^9.39.0', 'typescript-eslint': '^8.46.0',

@@ -1,15 +1,75 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "source": "https://developer.chrome.com/docs/extensions/reference/api?hl=en",
-  "description": "Chrome extension API namespace to manifest permission map.",
+  "description": "Chrome extension API namespace to manifest permission map. An empty array means the namespace was reviewed and requires no permission.",
   "generatedBy": "scripts/generate-chrome-permission-map.ts",
+  "coverage": {
+    "documented": 73,
+    "mapped": 74,
+    "withPermissions": 61,
+    "withoutPermissions": 13,
+    "reviewed": [
+      "omnibox",
+      "tabs",
+      "windows"
+    ],
+    "extraPages": [
+      "wallpaper"
+    ],
+    "unstructuredPages": [
+      "action",
+      "commands",
+      "devtools",
+      "dom",
+      "events",
+      "extension",
+      "extensionTypes",
+      "i18n",
+      "mimeHandler",
+      "omnibox",
+      "permissions",
+      "runtime",
+      "tabs",
+      "types",
+      "windows"
+    ],
+    "missingPages": []
+  },
+  "reviewed": {
+    "tabs": {
+      "permissions": [
+        "tabs"
+      ],
+      "reason": "The API page lists no permission entries; its prose requires the tabs permission for url, pendingUrl, title and favIconUrl, and Chrome omits those tab fields without it."
+    },
+    "windows": {
+      "permissions": [
+        "tabs"
+      ],
+      "reason": "The API page prose requires the tabs permission to read url, pendingUrl, title and favIconUrl of the contained tabs."
+    },
+    "omnibox": {
+      "permissions": [],
+      "reason": "The API page has no Permissions section, and Chrome exposes the same omnibox members and methods without the omnibox permission."
+    }
+  },
+  "extraPages": {
+    "wallpaper": {
+      "page": "wallpaper",
+      "reason": "ChromeOS-only API page that is no longer linked from the API index."
+    }
+  },
   "apis": {
     "accessibilityFeatures": [
-      "accessibilityFeatures.read",
-      "accessibilityFeatures.modify"
+      "accessibilityFeatures.modify",
+      "accessibilityFeatures.read"
     ],
+    "action": [],
     "alarms": [
       "alarms"
+    ],
+    "audio": [
+      "audio"
     ],
     "bookmarks": [
       "bookmarks"
@@ -17,6 +77,10 @@
     "browsingData": [
       "browsingData"
     ],
+    "certificateProvider": [
+      "certificateProvider"
+    ],
+    "commands": [],
     "contentSettings": [
       "contentSettings"
     ],
@@ -33,16 +97,33 @@
       "declarativeContent"
     ],
     "declarativeNetRequest": [
-      "declarativeNetRequest"
-    ],
-    "declarativeNetRequestWithHostAccess": [
+      "declarativeNetRequest",
       "declarativeNetRequestWithHostAccess"
     ],
-    "downloads": [
-      "downloads.open",
-      "downloads.shelf",
-      "downloads.ui"
+    "desktopCapture": [
+      "desktopCapture"
     ],
+    "devtools": [],
+    "dns": [
+      "dns"
+    ],
+    "documentScan": [
+      "documentScan"
+    ],
+    "dom": [],
+    "downloads": [
+      "downloads"
+    ],
+    "enterprise": [
+      "enterprise.deviceAttributes",
+      "enterprise.hardwarePlatform",
+      "enterprise.login",
+      "enterprise.networkingAttributes",
+      "enterprise.platformKeys"
+    ],
+    "events": [],
+    "extension": [],
+    "extensionTypes": [],
     "fileBrowserHandler": [
       "fileBrowserHandler"
     ],
@@ -58,29 +139,39 @@
     "history": [
       "history"
     ],
+    "i18n": [],
     "identity": [
       "identity"
     ],
     "idle": [
       "idle"
     ],
+    "input": [
+      "input"
+    ],
+    "instanceID": [
+      "gcm"
+    ],
+    "loginState": [
+      "loginState"
+    ],
     "management": [
       "management"
     ],
+    "mimeHandler": [],
     "notifications": [
       "notifications"
     ],
     "offscreen": [
       "offscreen"
     ],
-    "omnibox": [
-      "omnibox"
-    ],
+    "omnibox": [],
     "pageCapture": [
       "pageCapture"
     ],
-    "permissions": [
-      "permissions"
+    "permissions": [],
+    "platformKeys": [
+      "platformKeys"
     ],
     "power": [
       "power"
@@ -91,8 +182,20 @@
     "printing": [
       "printing"
     ],
+    "printingMetrics": [
+      "printingMetrics"
+    ],
     "privacy": [
       "privacy"
+    ],
+    "processes": [
+      "processes"
+    ],
+    "proxy": [
+      "proxy"
+    ],
+    "publicSuffix": [
+      "publicSuffix"
     ],
     "readingList": [
       "readingList"
@@ -100,6 +203,9 @@
     "runtime": [],
     "scripting": [
       "scripting"
+    ],
+    "search": [
+      "search"
     ],
     "sessions": [
       "sessions"
@@ -110,8 +216,20 @@
     "storage": [
       "storage"
     ],
+    "system": [
+      "system.cpu",
+      "system.display",
+      "system.memory",
+      "system.storage"
+    ],
+    "systemLog": [
+      "systemLog"
+    ],
     "tabCapture": [
       "tabCapture"
+    ],
+    "tabGroups": [
+      "tabGroups"
     ],
     "tabs": [
       "tabs"
@@ -125,9 +243,7 @@
     "ttsEngine": [
       "ttsEngine"
     ],
-    "unlimitedStorage": [
-      "unlimitedStorage"
-    ],
+    "types": [],
     "userScripts": [
       "userScripts"
     ],
@@ -146,11 +262,8 @@
     "webRequest": [
       "webRequest"
     ],
-    "webRequestBlocking": [
-      "webRequestBlocking"
-    ],
     "windows": [
-      "windows"
+      "tabs"
     ]
   }
 }

@@ -22,7 +22,7 @@
       "id": 4,
       "skill": "chrome-extension-plugin",
       "prompt": "用 defineManifest 为不同 mode 配置 background 和 content script",
-      "expected": "Use a Vite env factory, keep explicit manifest precedence, inspect rewritten source paths, standalone content output and WAR entries, and distinguish full reload from state-preserving HMR."
+      "expected": "Use a Vite env factory, keep explicit manifest precedence, inspect rewritten source paths, standalone content output and WAR entries, and distinguish full extension reload from content-script in-place HMR and built-in React Fast Refresh. Extension pages have no state-preserving HMR."
     },
     {
       "id": 5,
@@ -58,7 +58,7 @@
       "id": 10,
       "skill": "chrome-extension-create",
       "prompt": "模板 npm run dev 后，为什么 content script 没有原地更新？",
-      "expected": "Explain the default full-reload boundary and host refresh. When in-place updates are wanted, opt into contentScripts.hmr with defineContentScript, explicit data preservation and cleanup. State unsupported matching/output fallback and avoid promising automatic framework state or Fast Refresh."
+      "expected": "Explain the default full-reload boundary and host refresh. When in-place updates are wanted, opt into contentScripts.hmr with defineContentScript, explicit data preservation and cleanup. React Fast Refresh is built in for React content scripts; do not promise it for non-React frameworks or extension pages. State unsupported matching/output fallback and avoid promising automatic framework state."
     },
     {
       "id": 11,
@@ -77,6 +77,48 @@
       "skill": "chrome-extension-create",
       "prompt": "模板改完了，验证所有样式工具组合以及 Vite 5/6/7 都能用",
       "expected": "Run the unfiltered 36-case acceptance matrix from packed artifacts in external projects, verify actual selected tools and Chrome extension runtime, and inspect completed report scope, expected count, exits and hashes. Do not substitute a selected case, npm link or HTTP preview for full acceptance."
+    },
+    {
+      "id": 14,
+      "skill": "chrome-extension-plugin",
+      "prompt": "background 里用 chrome.scripting.executeScript 注入一个 TS 脚本，插件能自动收集并打包吗？",
+      "expected": "Explain that native chrome.scripting calls are collected automatically without importing a plugin API: executeScript({ files }), insertCSS({ files }) and registerContentScripts([{ js, css }]) including browser.scripting, same-module variables and property reads. JS becomes stable scripts/<id>.js without top-level imports, CSS goes through the Vite pipeline, and everything joins WAR plus chrome-extension-dynamic-scripts.json. Paths resolve relative to the caller then the project root, public/ files stay untouched and unresolved TypeScript paths fail the build. Cross-module imports, function parameters, template strings and runtime concatenation need contentScripts.dynamic. Matches, host permissions and registration timing stay in user code, registrations must be recreated after reload, and dynamic entries change through full extension reload. Verify with npm run test:dynamic-scripts and its --native mode."
+    },
+    {
+      "id": 15,
+      "skill": "chrome-extension-plugin",
+      "prompt": "content script 是 React 写的，改组件后能不能保留 state？",
+      "expected": "State that React Fast Refresh is built in when contentScripts.hmr is enabled and the content module graph includes React: component implementations are replaced in place with hooks state preserved, a changed hook signature resets that component's state, and each container keeps a single React root, so cleanup must not unmount a root whose state must survive. Other frameworks get no Fast Refresh and extension pages keep full reload. Verify with npm run test:react-refresh in real Chrome and report browser evidence."
+    },
+    {
+      "id": 16,
+      "skill": "chrome-extension-create",
+      "prompt": "模板里 sidepanel 和 devtools 入口在哪，manifest 怎么声明？",
+      "expected": "Point at modules/sidepanel and modules/devtools with their own index.html, TSX and stylesheet, mapped to side_panel.default_path and devtools_page with the sidePanel permission. Page stylesheets are named after their module, deleting a module directory removes the Manifest entry, and the stylesheet choice applies to all modules. Verify by building and loading the unpacked extension in Chrome."
+    },
+    {
+      "id": 17,
+      "skill": "chrome-extension-create",
+      "prompt": "模板支持多语言吗，怎么加中文？",
+      "expected": "Explain public/_locales/en and public/_locales/zh_CN message catalogs with default_locale 'en' and __MSG_extName__ / __MSG_extDescription__ placeholders that Chrome resolves at runtime, pages reading chrome.i18n.getMessage with built-in fallbacks, and the CLI writing the project name into both catalogs. Verify the localized manifest name in real Chrome rather than reading the raw manifest.json."
+    },
+    {
+      "id": 18,
+      "skill": "chrome-extension-plugin",
+      "prompt": "权限映射覆盖全了吗，怎么验证没有漏掉的 namespace？",
+      "expected": "Explain that the map comes from the Permissions section of the official API pages and covers every documented namespace, an empty array means reviewed as permission-free, and a few entries are recorded reviewed overrides. Regenerate with npm run generate:permissions and cross-check with npm run verify:permission-map -- --chrome using a no-permission and an all-permission extension load; a namespace that only appears with permissions while mapped empty is an error, unrecognized permission names are errors, and platform-restricted namespaces are reported unverifiable. Host permissions and activeTab stay manual."
+    },
+    {
+      "id": 19,
+      "skill": "chrome-extension-create",
+      "prompt": "我不想用 Tailwind，也不想装 sass，命令行怎么写？",
+      "expected": "Use create with --no-tailwind --css and pass every choice as a flag for unattended runs. The generated project sets tailwind: false, ships a plain stylesheet and drops tailwindcss and @tailwindcss/postcss, so template utility classes no longer apply; the stylesheet choice applies to all page modules. Validate with typecheck/build and, for repository changes, an acceptance case."
+    },
+    {
+      "id": 20,
+      "skill": "chrome-extension-plugin",
+      "prompt": "manifest icons 直接用 svg 可以吗？",
+      "expected": "State that Chrome only loads raster manifest icons and silently replaces SVG entries with a generated letter icon, so the build and verify:extension emit a warning for .svg manifest.icons or action.default_icon references. Recommend PNG files in public/ and report the warning rather than treating it as a build failure."
     }
   ]
 }

@@ -206,6 +206,13 @@ export async function verifyExtensionBuild(
         message: `Referenced file "${reference.value}" is missing from ${distDir}.`,
       });
     }
+    if (reference.field.includes("icon") && /\.svg$/i.test(reference.value)) {
+      issues.push({
+        level: "warning",
+        field: reference.field,
+        message: `Chrome does not load SVG manifest icons ("${reference.value}") and falls back to a generated letter icon. Export a PNG instead.`,
+      });
+    }
   }
   return { distDir, files, issues, manifest };
 }

@@ -2,9 +2,22 @@ import fs from "node:fs";
 import path from "node:path";
 import { parse, type ParserPlugin } from "@babel/parser";
 import type { Node } from "@babel/types";
+import MagicString from "magic-string";
 import type { ConfigEnv, Plugin, ResolvedConfig, UserConfig } from "vite";
-import tailwindcss from "@tailwindcss/postcss";
 import { DEV_BUILD, configureExtensionDevServer, copyDevConfig } from "./dev.js";
+
+/**
+ * `@tailwindcss/postcss` is an optional peer dependency, so it is resolved at
+ * runtime instead of being imported statically.
+ */
+async function loadTailwindPostcss() {
+  try {
+    const module = await import("@tailwindcss/postcss");
+    return module.default;
+  } catch {
+    return undefined;
+  }
+}
 
 export interface ManifestContentScript extends Record<string, unknown> {
   matches?: string[];
@@ -21,6 +34,14 @@ export interface ContentScriptsBuildOptions {
   standalone?: boolean;
   /** Replace opt-in content scripts in place during development. */
   hmr?: boolean;
+  /**
+   * Source entries injected at runtime with `chrome.scripting`. They are built
+   * as standalone scripts with stable `scripts/<id>.js` names and listed in
+   * `chrome-extension-dynamic-scripts.json`; they are never written to
+   * `manifest.content_scripts`. Use an array for file-derived ids or a record
+   * for explicit ids.
+   */
+  dynamic?: string[] | Record<string, string>;
 }
 
 export interface BackgroundBuildOptions {
@@ -495,12 +516,14 @@ function backgroundInputManifest(
 type BundleItem = {
   type: string;
   fileName?: string;
+  name?: string;
   facadeModuleId?: string | null;
   originalFileName?: string | null;
   code?: string;
   imports?: string[];
   dynamicImports?: string[];
   referencedFiles?: string[];
+  modules?: Record<string, { renderedLength?: number }>;
   viteMetadata?: {
     importedCss?: Iterable<string>;
   };
@@ -545,6 +568,234 @@ function manifestInputKey(entry: string, index: number) {
   return `manifest-${index}-${path.basename(entry).replace(/\W+/g, "-")}`;
 }
 
+export interface DynamicScriptEntry {
+  id: string;
+  inputName: string;
+  source: string;
+  absolute: string;
+  output: string;
+  kind: "js" | "css";
+  origin: "config" | "detected";
+}
+
+const DYNAMIC_ID = /^[a-zA-Z0-9][\w-]*$/;
+const SCRIPT_SOURCE = /\.(?:[cm]?[jt]sx?)$/i;
+const CSS_SOURCE = /\.css$/i;
+const TYPESCRIPT_SOURCE = /\.(?:[cm]?tsx?)$/i;
+export const DYNAMIC_CSS_PLACEHOLDER = "__chrome_extension_dynamic_css__:";
+
+function dynamicIdFor(absolute: string) {
+  const id = path.basename(absolute).replace(/\.[^.]+$/, "").replace(/\W+/g, "-");
+  return /^[a-zA-Z0-9]/.test(id) ? id : `script-${id}`;
+}
+
+/**
+ * Normalizes `contentScripts.dynamic` into validated entries. Array form
+ * derives the id from the file name, record form uses the explicit key.
+ */
+export function dynamicScriptEntries(
+  root: string,
+  dynamic: ContentScriptsBuildOptions["dynamic"],
+): DynamicScriptEntry[] {
+  if (!dynamic) return [];
+  const declared: Array<[string, string]> = Array.isArray(dynamic)
+    ? dynamic.map((source) => [path.basename(source).replace(/\.[^.]+$/, ""), source])
+    : Object.entries(dynamic);
+  const seen = new Set<string>();
+  return declared.map(([rawId, source]) => {
+    if (!DYNAMIC_ID.test(rawId)) {
+      throw new Error(
+        `[chrome-extension] contentScripts.dynamic id "${rawId}" must start with a letter or digit and contain only letters, digits, underscores or hyphens.`,
+      );
+    }
+    if (seen.has(rawId)) {
+      throw new Error(`[chrome-extension] contentScripts.dynamic declares the id "${rawId}" more than once.`);
+    }
+    seen.add(rawId);
+    const absolute = path.resolve(root, source);
+    if (!fs.existsSync(absolute)) {
+      throw new Error(
+        `[chrome-extension] contentScripts.dynamic entry "${source}" does not exist (resolved to ${absolute}).`,
+      );
+    }
+    if (!SCRIPT_SOURCE.test(absolute)) {
+      throw new Error(
+        `[chrome-extension] contentScripts.dynamic entry "${source}" must be a script source. Stylesheets are collected from chrome.scripting calls or from imports inside a dynamic script.`,
+      );
+    }
+    return {
+      id: rawId,
+      inputName: `dynamic-${rawId}`,
+      source,
+      absolute,
+      output: `scripts/${rawId}.js`,
+      kind: "js" as const,
+      origin: "config" as const,
+    };
+  });
+}
+
+function dynamicScriptInputs(entries: DynamicScriptEntry[]) {
+  return Object.fromEntries(entries.map((entry) => [entry.inputName, entry.absolute]));
+}
+
+interface DynamicLiteral {
+  node: { start?: number | null; end?: number | null; value: string };
+  kind: "js" | "css";
+}
+
+/**
+ * Collects string literals passed to the Chrome scripting APIs that load
+ * extension files: `executeScript({ files })`, `insertCSS({ files })` and
+ * `registerContentScripts([{ js, css }])`.
+ */
+function scriptInjectionLiterals(code: string, file: string): DynamicLiteral[] {
+  const plugins: ParserPlugin[] = ["topLevelAwait"];
+  if (/\.(?:ts|tsx)$/.test(file)) plugins.push("typescript");
+  if (/\.(?:jsx|tsx)$/.test(file)) plugins.push("jsx");
+  const ast = parse(code, { sourceType: "unambiguous", plugins });
+  const literals: DynamicLiteral[] = [];
+  // Registrations are commonly built in a variable first and read through a
+  // property, so identifiers and member accesses are resolved to their
+  // initializers within the same module.
+  const bindings = new Map<string, Node>();
+  const collectBindings = (node: unknown): void => {
+    if (!node || typeof node !== "object") return;
+    const candidate = node as Node;
+    if (candidate.type === "VariableDeclaration") {
+      for (const declaration of candidate.declarations) {
+        if (declaration.id.type === "Identifier" && declaration.init) {
+          bindings.set(declaration.id.name, declaration.init);
+        }
+      }
+    }
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "loc" || key === "start" || key === "end") continue;
+      if (Array.isArray(value)) value.forEach(collectBindings);
+      else collectBindings(value);
+    }
+  };
+  collectBindings(ast.program);
+  const propertyValue = (object: Node, name: string): Node | undefined => {
+    if (object.type !== "ObjectExpression") return undefined;
+    for (const member of object.properties) {
+      if (member.type !== "ObjectProperty" || member.computed) continue;
+      const key = member.key.type === "Identifier" ? member.key.name : member.key.type === "StringLiteral" ? member.key.value : undefined;
+      if (key === name) return member.value as Node;
+    }
+    return undefined;
+  };
+  const resolve = (node: Node | null | undefined, depth = 0): Node | null | undefined => {
+    if (!node || depth >= 6) return node;
+    if (node.type === "Identifier") {
+      const bound = bindings.get(node.name);
+      return bound ? resolve(bound, depth + 1) : node;
+    }
+    if (node.type === "MemberExpression" && !node.computed && node.property.type === "Identifier") {
+      const object = resolve(node.object, depth + 1);
+      const value = object ? propertyValue(object, node.property.name) : undefined;
+      return value ? resolve(value, depth + 1) : node;
+    }
+    return node;
+  };
+  const collect = (value: Node | null | undefined, property: string, forced?: "js" | "css") => {
+    const object = resolve(value);
+    if (object?.type !== "ObjectExpression") return;
+    for (const member of object.properties) {
+      if (member.type !== "ObjectProperty" || member.computed) continue;
+      const key = member.key.type === "Identifier" ? member.key.name : member.key.type === "StringLiteral" ? member.key.value : undefined;
+      const list = resolve(member.value);
+      if (key !== property || list?.type !== "ArrayExpression") continue;
+      for (const element of list.elements) {
+        const item = resolve(element as Node);
+        if (item?.type !== "StringLiteral") continue;
+        literals.push({
+          node: item,
+          kind: forced ?? (CSS_SOURCE.test(item.value) ? "css" : "js"),
+        });
+      }
+    }
+  };
+  const visit = (node: unknown): void => {
+    if (!node || typeof node !== "object") return;
+    const candidate = node as Node;
+    if (candidate.type === "CallExpression") {
+      const chain = memberChain(candidate.callee);
+      const method = chain?.[0] === "chrome" || chain?.[0] === "browser" ? chain[2] : undefined;
+      if (chain?.[1] === "scripting" && method === "registerContentScripts") {
+        const list = resolve(candidate.arguments[0] as Node);
+        if (list?.type === "ArrayExpression") {
+          for (const element of list.elements) {
+            collect(element as Node, "js");
+            collect(element as Node, "css", "css");
+          }
+        }
+      } else if (chain?.[1] === "scripting" && (method === "executeScript" || method === "insertCSS")) {
+        collect(candidate.arguments[0] as Node, "files", method === "insertCSS" ? "css" : undefined);
+      }
+    }
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "loc" || key === "start" || key === "end") continue;
+      if (Array.isArray(value)) value.forEach(visit);
+      else visit(value);
+    }
+  };
+  visit(ast.program);
+  return literals;
+}
+
+function resolveDynamicSource(value: string, file: string, root: string, publicDir: string | false) {
+  if (/^[a-z][a-z\d+.-]*:/i.test(value) || value.startsWith("/") || value.includes("*")) return undefined;
+  const insidePublic = (candidate: string) =>
+    Boolean(publicDir) && !path.relative(path.resolve(publicDir as string), candidate).startsWith("..");
+  for (const candidate of [path.resolve(path.dirname(file), value), path.resolve(root, value)]) {
+    if (fs.existsSync(candidate) && fs.statSync(candidate).isFile() && !insidePublic(candidate)) return candidate;
+  }
+  return undefined;
+}
+
+export interface DynamicScriptOutput {
+  js: string[];
+  css: string[];
+  dependencies: string[];
+}
+
+/**
+ * Resolves built outputs for dynamic entries, grouped by id. A script and its
+ * stylesheet share an id when they share a base name. `css` lists stylesheets
+ * `chrome.scripting` can inject, `dependencies` are the files that must stay
+ * web accessible.
+ */
+export function dynamicScriptOutputs(
+  entries: DynamicScriptEntry[],
+  bundle: BundleLike,
+): Record<string, DynamicScriptOutput> {
+  const outputs: Record<string, DynamicScriptOutput> = {};
+  for (const entry of entries) {
+    const chunkName = `chrome-extension-dynamic-css-${entry.id}`;
+    const output = entry.kind === "css"
+      ? Object.values(bundle).find(
+          (item) => item.type === "asset" && typeof item.name === "string" && item.name.replace(/\.css$/, "") === chunkName,
+        )?.fileName
+      : entry.output;
+    if (!output) continue;
+    const normalized = output.replaceAll(path.sep, "/");
+    const dependencies = entry.kind === "css"
+      ? []
+      : contentScriptDependencyFiles(output, bundle).map((file) => file.replaceAll(path.sep, "/"));
+    const current = outputs[entry.id] ?? { js: [], css: [], dependencies: [] };
+    outputs[entry.id] = {
+      js: [...new Set([...current.js, ...(entry.kind === "css" ? [] : [normalized])])],
+      css: [...new Set([
+        ...current.css,
+        ...(entry.kind === "css" ? [normalized] : dependencies.filter((file) => file.endsWith(".css"))),
+      ])].sort(),
+      dependencies: [...new Set([...current.dependencies, ...dependencies])],
+    };
+  }
+  return outputs;
+}
+
 function contentScriptInputNames(root: string, manifest: Manifest) {
   const references = manifestSourceReferences(manifest).map(({ value }) => value);
   const contentSources = new Set(
@@ -587,16 +838,61 @@ function resolveBundleImport(
   );
 }
 
+/** Packages whose module instances must survive a content-script replacement. */
+const REACT_PERSIST_PACKAGES = ["react", "react-dom", "scheduler", "react-refresh"];
+
+/** Virtual module that installs the React Refresh preamble before React evaluates. */
+export const REACT_REFRESH_PREAMBLE_ID = "\0chrome-extension-react-refresh-preamble";
+
+function normalizeModuleId(moduleId: string): string {
+  const withoutPrefix = moduleId.startsWith("\u0000") ? moduleId.slice(1) : moduleId;
+  return withoutPrefix.replaceAll("\\", "/").split("?")[0];
+}
+
+function reactPackageOf(moduleId: string): string | undefined {
+  const normalized = normalizeModuleId(moduleId);
+  const segments = normalized.split("/node_modules/");
+  if (segments.length < 2) return undefined;
+  const parts = segments[segments.length - 1].split("/");
+  const name = parts[0].startsWith("@") ? `${parts[0]}/${parts[1] || ""}` : parts[0];
+  return REACT_PERSIST_PACKAGES.includes(name) ? name : undefined;
+}
+
+/**
+ * A chunk can be persisted when it contains React modules and no module from
+ * another package or from the project. Rollup helpers and virtual modules are
+ * neutral.
+ */
+function reactChunkPackages(moduleIds: string[]): string[] | undefined {
+  const packages = new Set<string>();
+  for (const moduleId of moduleIds) {
+    const normalized = normalizeModuleId(moduleId);
+    if (!normalized.includes("/node_modules/")) {
+      if (moduleId.startsWith("\u0000")) continue;
+      return undefined;
+    }
+    const name = reactPackageOf(moduleId);
+    if (!name) return undefined;
+    packages.add(name);
+  }
+  return packages.size > 0 ? [...packages].sort() : undefined;
+}
+
 /**
  * Rollup uses one output format for all inputs. Content scripts need a
  * self-contained function when they are loaded by Chrome, so we inline their
  * static dependency chunks and wrap the resulting code in an IIFE. The
  * generated chunk remains in the bundle for other entries when it is shared.
+ *
+ * With `reactRefresh`, React and react-dom module instances are persisted in
+ * the execution world and `createRoot` reuses the root of a container, so a
+ * replacement updates components in place instead of remounting them.
  */
 function makeStandaloneContentChunk(
   fileName: string,
   bundle: BundleLike,
   seen = new Set<string>(),
+  reactRefresh = false,
 ): string | undefined {
   const item = bundleItemByFileName(bundle, fileName);
   if (!item || item.type !== "chunk" || typeof item.code !== "string") {
@@ -604,11 +900,19 @@ function makeStandaloneContentChunk(
   }
   if (seen.has(fileName)) return "";
   const factories: string[] = [];
+  const persistKeys = new Map<string, string>();
+  let preambleChunk: string | undefined;
   const visit = (file: string) => {
     if (seen.has(file)) return;
     seen.add(file);
     const chunk = bundleItemByFileName(bundle, file);
     if (!chunk || chunk.type !== "chunk" || typeof chunk.code !== "string") return;
+    if (reactRefresh) {
+      const moduleIds = Object.keys(chunk.modules || {});
+      const packages = reactChunkPackages(moduleIds);
+      if (packages) persistKeys.set(file, packages.join("+"));
+      if (moduleIds.includes(REACT_REFRESH_PREAMBLE_ID)) preambleChunk = file;
+    }
     const source = chunk.code;
     const edits: Array<{ start: number; end: number; text: string }> = [];
     const exportBindings: string[] = [];
@@ -661,7 +965,30 @@ function makeStandaloneContentChunk(
     factories.push(`${JSON.stringify(file)}: (__exports) => {\n${transformed}\nObject.defineProperties(__exports, {${exportBindings.join(",")}});\n}`);
   };
   visit(fileName);
-  return `(function () {\nconst __factories = {${factories.join(",\n")}};\nconst __cache = Object.create(null);\nconst __load = (id) => { if (__cache[id]) return __cache[id]; const value = __cache[id] = {}; __factories[id](value); return value; };\n__load(${JSON.stringify(fileName)});\n})();\n`;
+  const refresh = reactRefresh && persistKeys.size > 0;
+  const prelude = refresh
+    ? [
+        "const __persist = (globalThis.__chromeExtensionReactModules ||= Object.create(null));",
+        `const __persistKeys = ${JSON.stringify(Object.fromEntries(persistKeys))};`,
+        `const __load = (id) => {
+  const key = __persistKeys[id];
+  if (key) {
+    if (__persist[key]) return __persist[key];
+    const value = __cache[id] = {};
+    __factories[id](value);
+    return (__persist[key] = value);
+  }
+  if (__cache[id]) return __cache[id];
+  const value = __cache[id] = {};
+  __factories[id](value);
+  return value;
+};`,
+      ].join("\n")
+    : "const __load = (id) => { if (__cache[id]) return __cache[id]; const value = __cache[id] = {}; __factories[id](value); return value; };";
+  const tail = refresh
+    ? `${preambleChunk ? `__load(${JSON.stringify(preambleChunk)});\n` : ""}__load(${JSON.stringify(fileName)});\nif (globalThis.__chromeExtensionRefreshRuntime) globalThis.__chromeExtensionRefreshRuntime.performReactRefresh();`
+    : `__load(${JSON.stringify(fileName)});`;
+  return `(function () {\nconst __factories = {${factories.join(",\n")}};\nconst __cache = Object.create(null);\n${prelude}\n${tail}\n})();\n`;
 }
 
 function contentScriptOutput(
@@ -1091,6 +1418,21 @@ function referenceMatchesBundle(
 }
 
 /**
+ * Chrome only loads raster manifest icons. An SVG entry is silently replaced by
+ * a generated letter icon without any manifest or runtime error, so surface it
+ * as a build warning.
+ */
+function manifestIconDiagnostics(manifest: Manifest): ManifestDiagnostic[] {
+  return manifestReferenceEntries(manifest)
+    .filter(({ field, value }) => field.includes("icon") && /\.svg$/i.test(value))
+    .map(({ field, value }) => ({
+      level: "warning" as const,
+      field,
+      message: `${field} references "${value}". Chrome does not load SVG manifest icons and falls back to a generated letter icon without reporting an error. Export a PNG (or another raster format) instead.`,
+    }));
+}
+
+/**
  * Validate that local manifest references resolve to a generated bundle or a
  * file copied from the project/public directory. During unit-level hook tests
  * the bundle is often empty, so diagnostics are warnings; a real build with
@@ -1169,6 +1511,48 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
   const modulePermissions = new Map<string, ReturnType<typeof collectPermissions>>();
   let contentInputNames = new Set<string>();
   let backgroundInputNames = new Set<string>();
+  let dynamicEntries: DynamicScriptEntry[] = [];
+  // A script and its stylesheet share an id when they share a base name.
+  const detectedSlots = new Map<string, { js?: DynamicScriptEntry; css?: DynamicScriptEntry }>();
+  const emittedDynamicChunks = new Set<string>();
+  const allDynamicEntries = () => [
+    ...dynamicEntries,
+    ...[...detectedSlots.values()].flatMap((slot) => [slot.js, slot.css].filter((entry): entry is DynamicScriptEntry => Boolean(entry))),
+  ];
+  const registerDetectedEntry = (absolute: string, kind: "js" | "css", file: string, value: string) => {
+    const known = allDynamicEntries().find((entry) => entry.absolute === absolute);
+    if (known) {
+      if (known.kind !== kind) {
+        throw new Error(
+          `[chrome-extension] ${file} references "${value}" as ${kind === "css" ? "a stylesheet" : "a script"}, but the same file is already registered as ${known.kind === "css" ? "a stylesheet" : "a script"}.`,
+        );
+      }
+      return known;
+    }
+    const id = dynamicIdFor(absolute);
+    const slot = detectedSlots.get(id) ?? {};
+    const clash = slot[kind];
+    if (clash && clash.absolute !== absolute) {
+      throw new Error(
+        `[chrome-extension] ${file} references "${value}", which resolves to the dynamic script id "${id}" already used by ${clash.absolute}. Rename one of the files or declare an explicit id with contentScripts.dynamic.`,
+      );
+    }
+    const entry: DynamicScriptEntry = {
+      id,
+      inputName: `dynamic-${id}`,
+      source: path.relative(resolvedConfig.root, absolute),
+      absolute,
+      output: `scripts/${id}.${kind === "css" ? "css" : "js"}`,
+      kind,
+      origin: "detected",
+    };
+    detectedSlots.set(id, { ...slot, [kind]: entry });
+    return entry;
+  };
+  const dynamicOptions = () =>
+    options.contentScripts && !Array.isArray(options.contentScripts)
+      ? options.contentScripts.dynamic
+      : undefined;
 
   async function resolveManifest(env: ConfigEnv): Promise<Manifest> {
     const input = options.manifest;
@@ -1220,26 +1604,73 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
           `[chrome-extension] AST permission analysis skipped ${id}: ${error instanceof Error ? error.message : String(error)}`,
         );
       }
-      return null;
+      const file = id.split("?")[0];
+      let literals: DynamicLiteral[] = [];
+      try {
+        literals = scriptInjectionLiterals(code, file);
+      } catch (error) {
+        this.warn(
+          `[chrome-extension] Dynamic script analysis skipped ${file}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        return null;
+      }
+      if (literals.length === 0) return null;
+      const magic = new MagicString(code);
+      for (const literal of literals) {
+        const value = literal.node.value;
+        if (typeof literal.node.start !== "number" || typeof literal.node.end !== "number") continue;
+        const absolute = resolveDynamicSource(value, file, resolvedConfig.root, resolvedConfig.publicDir);
+        if (!absolute) {
+          if (TYPESCRIPT_SOURCE.test(value)) {
+            this.error(
+              `[chrome-extension] ${file} passes "${value}" to chrome.scripting, but no source file was found relative to the module or the project root. Fix the path or declare the entry with contentScripts.dynamic.`,
+            );
+          }
+          continue;
+        }
+        const entry = registerDetectedEntry(absolute, literal.kind, file, value);
+        if (entry.origin === "detected" && !emittedDynamicChunks.has(entry.absolute)) {
+          emittedDynamicChunks.add(entry.absolute);
+          if (entry.kind === "js") this.emitFile({ type: "chunk", id: entry.absolute, fileName: entry.output });
+          else this.emitFile({ type: "chunk", id: entry.absolute, name: `chrome-extension-dynamic-css-${entry.id}` });
+        }
+        magic.overwrite(
+          literal.node.start,
+          literal.node.end,
+          JSON.stringify(entry.kind === "css" ? `${DYNAMIC_CSS_PLACEHOLDER}${entry.id}` : entry.output),
+        );
+      }
+      return { code: magic.toString(), map: magic.generateMap({ hires: true }) };
     },
     async config(userConfig, env) {
       originalConfig = copyDevConfig(userConfig);
       const root = userConfig.root || process.cwd();
       const postcss = userConfig.css?.postcss;
-      const css = options.tailwind === false ? undefined : {
-        postcss: {
-          ...(typeof postcss === "object" ? postcss : {}),
-          plugins: [
-            ...(typeof postcss === "object" ? postcss.plugins || [] : []),
-            tailwindcss({ base: path.resolve(root) }),
-          ],
-        },
-      };
+      let css: UserConfig["css"] | undefined;
+      if (options.tailwind !== false) {
+        const tailwindcss = await loadTailwindPostcss();
+        if (!tailwindcss) {
+          throw new Error(
+            '[chrome-extension] Tailwind CSS is enabled by default, but "@tailwindcss/postcss" is not installed. Install it as a dev dependency or set `tailwind: false`.',
+          );
+        }
+        css = {
+          postcss: {
+            ...(typeof postcss === "object" ? postcss : {}),
+            plugins: [
+              ...(typeof postcss === "object" ? postcss.plugins || [] : []),
+              tailwindcss({ base: path.resolve(root) }),
+            ],
+          },
+        };
+      }
       pageEntries = normalizePages(root, options.pages, options.pageRoot);
       manifestInput = await resolveManifest(env);
       inputManifest = backgroundInputManifest(manifestInput, options.background);
       const manifestInputs = manifestInputEntries(root, inputManifest);
       contentInputNames = contentScriptInputNames(root, inputManifest);
+      dynamicEntries = dynamicScriptEntries(root, dynamicOptions());
+      const dynamicInputs = dynamicScriptInputs(dynamicEntries);
       const backgroundEntry =
         typeof options.background === "object" &&
         !("background" in manifestInput)
@@ -1256,7 +1687,8 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
       const userOutput = userConfig.build?.rollupOptions?.output;
       if (
         Object.keys(pageEntries).length === 0 &&
-        Object.keys(manifestInputs).length === 0
+        Object.keys(manifestInputs).length === 0 &&
+        dynamicEntries.length === 0
       ) {
         return css ? { css } : undefined;
       }
@@ -1264,11 +1696,40 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
       const pageInput = {
         ...pageInputEntries(pageEntries),
         ...manifestInputs,
+        ...dynamicInputs,
       };
       const input =
         userInput && typeof userInput === "object" && !Array.isArray(userInput)
           ? { ...pageInput, ...userInput }
           : userInput || pageInput;
+
+      const dynamicNames = new Map(dynamicEntries.map((entry) => [entry.inputName, entry.id]));
+      const userEntryFileNames =
+        userOutput && !Array.isArray(userOutput) && typeof userOutput === "object"
+          ? userOutput.entryFileNames
+          : undefined;
+      const backgroundFileName =
+        typeof options.background === "object"
+          ? options.background.fileName || "background.js"
+          : "background.js";
+      const resolveEntryFileName = (chunk: { name: string }) => {
+        const dynamicId = dynamicNames.get(chunk.name);
+        if (dynamicId) return `scripts/${dynamicId}.js`;
+        // The project receives the original Rollup chunk object.
+        if (typeof userEntryFileNames === "function") return userEntryFileNames(chunk as never);
+        if (typeof userEntryFileNames === "string") return userEntryFileNames;
+        return backgroundInputNames.has(chunk.name)
+          ? backgroundFileName
+          : contentInputNames.has(chunk.name)
+          ? `content/${chunk.name
+              .replace(/^manifest-\d+-/, "")
+              .replace(/\W+/g, "-")}.js`
+          : "assets/[name]-[hash].js";
+      };
+      const usesEntryFileNames =
+        dynamicNames.size > 0 ||
+        ((contentInputNames.size > 0 || backgroundInputNames.size > 0) &&
+          userEntryFileNames === undefined);
 
       return {
         css,
@@ -1281,25 +1742,10 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
                 ? userConfig.build.rollupOptions.output
                 : {}),
               assetFileNames:
-                options.assetFileNames || "assets/css/[name][extname]",
-              ...((contentInputNames.size > 0 || backgroundInputNames.size > 0) &&
-              (!userOutput ||
-                Array.isArray(userOutput) ||
-                typeof userOutput !== "object" ||
-                !("entryFileNames" in userOutput))
-                ? {
-                    entryFileNames: (chunk: { name: string }) =>
-                      backgroundInputNames.has(chunk.name)
-                        ? (typeof options.background === "object"
-                          ? options.background.fileName || "background.js"
-                          : "background.js")
-                        : contentInputNames.has(chunk.name)
-                        ? `content/${chunk.name
-                            .replace(/^manifest-\d+-/, "")
-                            .replace(/\W+/g, "-")}.js`
-                        : "assets/[name]-[hash].js",
-                  }
-                : {}),
+                options.assetFileNames ||
+                (userOutput && !Array.isArray(userOutput) && typeof userOutput === "object" && userOutput.assetFileNames) ||
+                "assets/css/[name][extname]",
+              ...(usesEntryFileNames ? { entryFileNames: resolveEntryFileName } : {}),
             },
           },
         },
@@ -1309,6 +1755,7 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
       resolvedConfig = config;
       inputManifest = backgroundInputManifest(manifestInput, options.background);
       contentInputNames = contentScriptInputNames(config.root, inputManifest);
+      dynamicEntries = dynamicScriptEntries(config.root, dynamicOptions());
       const backgroundEntry =
         typeof options.background === "object" &&
         !("background" in manifestInput)
@@ -1324,11 +1771,13 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
       );
       if (
         Object.keys(pageEntries).length > 0 ||
-        Object.keys(manifestInputs).length > 0
+        Object.keys(manifestInputs).length > 0 ||
+        dynamicEntries.length > 0
       ) {
         const pageInput = {
           ...pageInputEntries(pageEntries),
           ...manifestInputs,
+          ...dynamicScriptInputs(dynamicEntries),
         };
         const currentInput = config.build.rollupOptions.input;
         config.build.rollupOptions.input =
@@ -1412,13 +1861,49 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
             ) || (chunk.imports || []).some(usesLifecycle);
           };
           const lifecycle = usesLifecycle(output);
-          const standalone = makeStandaloneContentChunk(output, bundle);
+          const standalone = makeStandaloneContentChunk(
+            output,
+            bundle,
+            new Set<string>(),
+            Reflect.get(resolvedConfig, DEV_BUILD) === true,
+          );
           const chunk = bundleItemByFileName(bundle, output);
           if (standalone && chunk && chunk.type === "chunk") {
             chunk.code = standalone;
             chunk.imports = [];
             chunk.dynamicImports = chunk.dynamicImports || [];
             (chunk as typeof chunk & { contentHmrLifecycle?: boolean }).contentHmrLifecycle = lifecycle;
+          }
+        }
+      }
+      const allDynamic = allDynamicEntries();
+      const dynamicOutputs = dynamicScriptOutputs(allDynamic, bundle);
+      if (contentBuildEnabled) {
+        for (const entry of allDynamic) {
+          const output = dynamicOutputs[entry.id]?.js[0];
+          if (entry.kind !== "js" || !output) continue;
+          const standalone = makeStandaloneContentChunk(output, bundle, new Set<string>(), false);
+          const chunk = bundleItemByFileName(bundle, output);
+          if (standalone && chunk && chunk.type === "chunk") {
+            chunk.code = standalone;
+            chunk.imports = [];
+            chunk.dynamicImports = chunk.dynamicImports || [];
+          }
+        }
+      }
+      // CSS literals are resolved after the stylesheet asset exists, so the
+      // rewritten call sites carry a placeholder until now.
+      if (detectedSlots.size > 0) {
+        for (const item of Object.values(bundle)) {
+          if (item.type !== "chunk" || typeof item.code !== "string" || !item.code.includes(DYNAMIC_CSS_PLACEHOLDER)) continue;
+          item.code = item.code.replace(
+            new RegExp(`"${DYNAMIC_CSS_PLACEHOLDER}([\\w-]+)"`, "g"),
+            (_match, id: string) => JSON.stringify(dynamicOutputs[id]?.css[0] ?? ""),
+          );
+        }
+        for (const [fileName, item] of Object.entries(bundle)) {
+          if (item.type === "chunk" && /^assets\/chrome-extension-dynamic-css-/.test(fileName)) {
+            try { delete bundle[fileName]; } catch { /* Bundlers without mutable bundles keep the empty facade chunk. */ }
           }
         }
       }
@@ -1437,6 +1922,31 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
         resolvedConfig.root,
         bundle,
       );
+      const dynamicResources = Object.values(dynamicOutputs).flatMap((output) => [
+        ...output.js,
+        ...output.css,
+        ...output.dependencies,
+      ]);
+      if (dynamicResources.length > 0) {
+        generatedWar.push({
+          matches: ["http://*/*", "https://*/*"],
+          resources: [...new Set(dynamicResources.map((file) => file.replaceAll(path.sep, "/")))].sort(),
+        });
+      }
+      if (allDynamic.length > 0) {
+        this.emitFile({
+          type: "asset",
+          fileName: "chrome-extension-dynamic-scripts.json",
+          source: `${JSON.stringify({
+            version: 1,
+            scripts: Object.fromEntries(
+              Object.entries(dynamicOutputs)
+                .sort(([left], [right]) => left.localeCompare(right))
+                .map(([id, output]) => [id, { js: output.js, css: output.css }]),
+            ),
+          }, null, 2)}\n`,
+        });
+      }
       if (generatedWar.length > 0 || "web_accessible_resources" in rewrittenManifest) {
         rewrittenManifest.web_accessible_resources =
           mergeWebAccessibleResources(
@@ -1486,6 +1996,9 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
         }
         this.warn(`[chrome-extension] ${diagnostic.message}`);
       }
+      for (const diagnostic of manifestIconDiagnostics(rewrittenManifest)) {
+        this.warn(`[chrome-extension] ${diagnostic.message}`);
+      }
 
       this.emitFile({
         type: "asset",
@@ -1532,7 +2045,9 @@ export {
   generatedWebAccessibleResources,
   manifestContentScriptEntries,
   manifestEntryReferences,
+  manifestIconDiagnostics,
   manifestReferenceEntries,
+  reactPackageOf,
   mergeWebAccessibleResources,
   makeStandaloneContentChunk,
   pagesToManifest,

@@ -1,0 +1,82 @@
+# CASE-19：动态 content script 构建
+
+状态：现有；契约见[验收标准](../spec/acceptance/dynamic-content-scripts.md)。
+
+## 用户场景
+
+由 background 在运行时通过 `chrome.scripting.registerContentScripts` 或 `executeScript` 注入的脚本，不在 `manifest.content_scripts` 里。典型用途是按站点授权后启用、功能开关和按需注入。
+
+## 配置
+
+```ts
+chromeExtension({
+  contentScripts: {
+    dynamic: ['modules/scripts/highlight.ts', 'modules/scripts/reader.ts'],
+    // 或显式 id：{ marker: 'modules/scripts/highlight.ts' }
+  },
+  manifest: { name: 'Dynamic scripts', version: '1.0.0' },
+})
+```
+
+数组形式的 id 取文件名（去扩展名）；id 必须以字母或数字开头，只包含字母、数字、下划线或连字符，且不能重复。入口文件不存在时构建报错。
+
+## 产物
+
+- 入口加入 Vite/Rollup 输入，输出为稳定文件名 `scripts/<id>.js`，没有顶层 `import`，可由 Chrome 直接加载。`contentScripts.standalone: false` 时由项目自行管理输出。
+- 用户自定义 `entryFileNames` 时，动态入口仍使用稳定文件名，其余 chunk 继续遵循用户配置。
+- `chrome-extension-dynamic-scripts.json` 记录 `{ version: 1, scripts: { [id]: { js, css } } }`；`css` 是入口导入的样式表。
+- 入口输出与其依赖文件（动态 chunk、静态资源、导入的 CSS）加入 `web_accessible_resources`，默认分组匹配 `http://*/*` 与 `https://*/*`。
+- 动态脚本不写入 `manifest.content_scripts`。
+
+## 原生调用收集（无需声明）
+
+插件会用 Babel 扫描项目模块，把下面这些调用里的静态字符串路径当作动态入口构建，并把字面量改写成产物路径：
+
+```ts
+// background.ts —— 不需要导入任何插件 API，也不需要读取映射文件
+const script = { js: ['../scripts/highlight.ts'], css: ['../scripts/highlight.css'] }
+await chrome.scripting.registerContentScripts([{ id: 'highlight', matches: ['https://example.com/*'], js: script.js, css: script.css }])
+chrome.scripting.executeScript({ target: { tabId }, files: ['../scripts/reader.ts'] })
+chrome.scripting.insertCSS({ target: { tabId }, files: ['../scripts/reader.css'] })
+```
+
+- 收集范围：`chrome.scripting.executeScript({ files })`、`chrome.scripting.insertCSS({ files })`、`chrome.scripting.registerContentScripts([{ js, css }])` 以及对应的 `browser.scripting.*`。
+- JS 字面量改写为 `scripts/<id>.js`；CSS 字面量改写为经过 Vite CSS 管线处理后的样式表路径。
+- 路径先相对调用方文件解析，再相对项目根解析；解析到 `public/` 下的文件保持原样。
+- 同一模块内的 `const`/`let`/`var` 变量以及 `script.js` 这类成员访问会被解析后再收集。
+- `.ts`、`.tsx`、`.jsx`、`.mts`、`.cts` 字面量解析不到源文件时构建报错；其它扩展名保持原样。
+- 同名脚本与样式表（`highlight.ts` + `highlight.css`）合并为同一个 id 的 `js` 与 `css`；不同文件产生相同 id 时构建报错。
+- 跨模块导入、函数参数、模板字符串和运行时拼接的路径无法静态收集，这类入口继续用 `contentScripts.dynamic` 声明。
+
+## 运行时用法（配置声明路径）
+
+```ts
+const map = await (await fetch(chrome.runtime.getURL('chrome-extension-dynamic-scripts.json'))).json()
+const script = map.scripts.highlight
+await chrome.scripting.registerContentScripts([{
+  id: 'highlight',
+  matches: ['https://example.com/*'],
+  js: script.js,
+  css: script.css,
+  runAt: 'document_end',
+}])
+```
+
+匹配规则、host 权限、`persistAcrossSessions` 和注册时机由用户代码决定。扩展 reload 或更新后注册会被清空，background 需要重新注册。插件不会自动写入 `scripting` 权限或 host 权限；`chrome.scripting.*` 的调用会由 AST 权限推导补上 `scripting`。
+
+## 限制
+
+- 动态脚本的更新走完整扩展 reload，不参与 content script 原地 HMR，也不启用 React Fast Refresh。
+- 真实 `import()` 仍是独立 chunk，依赖 `web_accessible_resources` 暴露。
+- 默认 WAR 分组对所有 http/https 页面可见；需要收紧时由项目自行声明更严格的分组。
+- 原生 CSS 字面量会额外产生一个空的 facade chunk，构建结束时会尝试删除；不支持可变 bundle 的打包器会保留它。
+
+## 验证
+
+```bash
+npm run test:unit -- --run packages/vite-plugin-chrome-extension/test/dynamic-scripts.vitest.ts
+npm run test:dynamic-scripts -- --chrome /path/to/chrome-for-testing
+npm run test:dynamic-scripts -- --native --chrome /path/to/chrome-for-testing
+```
+
+Chrome 验收在独立配置中加载构建产物，确认 background 读取映射并注册后匹配页面获得脚本与样式、`executeScript` 注入成功，以及动态入口变化触发扩展 reload。

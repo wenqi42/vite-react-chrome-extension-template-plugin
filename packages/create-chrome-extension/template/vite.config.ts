@@ -12,10 +12,17 @@ export default defineConfig({
           chunk.name === 'background'
             ? 'background.js'
             : 'assets/[name]-[hash].js',
-        assetFileNames: (asset) =>
-          asset.name?.endsWith('.css')
-            ? 'assets/css/[name][extname]'
-            : 'assets/[name]-[hash][extname]',
+        assetFileNames: (asset) => {
+          if (!asset.name?.endsWith('.css'))
+            return 'assets/[name]-[hash][extname]'
+          // Name each page stylesheet after its module so pages never collide.
+          const moduleName = asset.originalFileName?.match(
+            /(?:^|\/)modules\/([^/]+)\//,
+          )?.[1]
+          return moduleName
+            ? `assets/css/${moduleName}[extname]`
+            : 'assets/css/[name][extname]'
+        },
       },
     },
   },
@@ -23,9 +30,10 @@ export default defineConfig({
     react(),
     chromeExtension({
       manifest: {
-        name: 'My React Chrome Extension',
-        description: 'A Chrome extension created with Vite and React.',
-        permissions: ['tabs'],
+        name: '__MSG_extName__',
+        description: '__MSG_extDescription__',
+        default_locale: 'en',
+        permissions: ['tabs', 'sidePanel'],
       },
       background: 'background.js',
     }),

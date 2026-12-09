@@ -12,6 +12,7 @@ export default tseslint.config(
       '**/.cache/**',
       '**/.vite/**',
       '**/.turbo/**',
+      '**/.astro/**',
       '**/.playwright-mcp/**',
     ],
   },

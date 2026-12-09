@@ -176,7 +176,7 @@ async function main() {
       try {
         await stage(result, 'generate', process.execPath, [
           cli, 'create', item.id, item.eslint ? '--eslint' : '--no-eslint',
-          item.prettier ? '--prettier' : '--no-prettier', `--${item.style}`,
+          item.prettier ? '--prettier' : '--no-prettier', '--tailwind', `--${item.style}`,
         ], temporary, evidenceDir)
         const packagePath = path.join(project, 'package.json')
         const generated = JSON.parse(await fs.readFile(packagePath, 'utf8'))

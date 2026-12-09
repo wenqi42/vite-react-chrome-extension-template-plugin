@@ -1,0 +1,375 @@
+---
+import '../styles/global.css'
+
+const stack = [
+  {
+    index: '01',
+    label: 'ASTRO CORE',
+    title: '静态优先，扩展运行时全速加载',
+    copy: '用 Astro 负责内容层与页面编排，把首屏 HTML 直接送到浏览器。互动模块按需激活，技术库站点也能保持扩展级的轻量。',
+    tone: 'acid',
+  },
+  {
+    index: '02',
+    label: 'VITE ENGINE',
+    title: 'Manifest、worker、页面与动态脚本一体化',
+    copy: '插件把 MV3 入口、AST 权限推导、资源图、chrome.scripting 运行时注入脚本和开发 reload 串成一条构建链，每个入口都有可追踪的诊断信息。',
+    tone: 'cyan',
+  },
+  {
+    index: '03',
+    label: 'RUNTIME SIGNAL',
+    title: '开发体验和生产边界清晰',
+    copy: '默认是可靠的完整 reload；content script 可原地 HMR，模块图含 React 时内置 Fast Refresh。成功构建才会发布，失败时继续保留上一版产物。',
+    tone: 'violet',
+  },
+]
+
+const modules = [
+  ['MANIFEST', '可组合的 MV3 配置'],
+  ['PAGES', 'Popup / options / side panel / devtools'],
+  ['WORKER', 'Background source entry'],
+  ['CONTENT', '独立脚本与样式资源'],
+  ['DYNAMIC', 'chrome.scripting 运行时注入脚本'],
+  ['REFRESH', 'Content HMR 与内置 React Fast Refresh'],
+  ['PERMISSIONS', 'AST 驱动的权限推导'],
+  ['DOCTOR', '静态与运行时诊断'],
+]
+
+const matrix = [
+  { name: 'MV3 Manifest 生成与合并', status: '现有', ready: true, command: 'defineManifest()' },
+  { name: '页面入口发现', status: '现有', ready: true, command: 'modules/{popup,options,sidepanel,devtools}/index.html' },
+  { name: 'background source entry', status: '现有', ready: true, command: 'defineBackground()' },
+  { name: 'content script standalone IIFE', status: '现有', ready: true, command: 'contentScripts' },
+  { name: '动态 content script', status: '现有', ready: true, command: 'npm run test:dynamic-scripts' },
+  { name: 'AST 权限推导', status: '现有', ready: true, command: 'npm run verify:permission-map' },
+  { name: 'Tailwind CSS 4（可选 peer）', status: '现有', ready: true, command: 'tailwind: false 关闭' },
+  { name: '开发自动 reload', status: '现有', ready: true, command: 'npm run test:dev-reload' },
+  { name: 'Content script 原地 HMR', status: '现有', ready: true, command: 'npm run test:content-hmr' },
+  { name: 'Content script React Fast Refresh', status: '现有 · 内置', ready: true, command: 'npm run test:react-refresh' },
+  { name: 'Extension Doctor', status: '现有', ready: true, command: 'npx chrome-extension-doctor --dist dist' },
+  { name: '模板四模块与 _locales', status: '现有', ready: true, command: 'create <dir> --eslint --prettier --tailwind --css' },
+  { name: '生成项目自动验收', status: '现有', ready: true, command: 'npm run test:acceptance' },
+  { name: '扩展页面状态保留 HMR', status: '不支持', ready: false, command: '后续方向' },
+  { name: 'Firefox target', status: '不支持', ready: false, command: '后续方向' },
+]
+
+const examples = [
+  {
+    name: 'basic-extension',
+    copy: 'React popup、background 稳定输出和默认 Tailwind 注入。',
+    build: 'npm run build:example',
+    verify: 'npm run verify:extension -- --dist examples/basic-extension/dist --json',
+  },
+  {
+    name: 'vanilla-extension',
+    copy: '原生 DOM popup、content script IIFE + CSS 和 WAR 收集。',
+    build: 'npm run build:vanilla-example',
+    verify: 'npm run verify:extension -- --dist examples/vanilla-extension/dist --json',
+  },
+  {
+    name: 'network-rewrite-extension',
+    copy: 'side panel 规则、debugger Fetch 响应改写、sandbox 脚本和脚本 console。',
+    build: 'npm run build:network-example',
+    verify: 'npm run test:network-rewrite -- --chrome <chrome-for-testing>',
+  },
+]
+
+const createFlags = [
+  '--eslint | --no-eslint',
+  '--prettier | --no-prettier',
+  '--tailwind | --no-tailwind',
+  '--css | --less | --sass',
+]
+
+const projectCommands = [
+  'npm run dev',
+  'npm run build',
+  'npm run verify:extension -- --dist dist',
+  'npx chrome-extension-doctor --dist dist --json',
+]
+---
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width" />
+    <meta name="theme-color" content="#05050a" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta
+      name="description"
+      content="Vite React Chrome Extension Template Plugin — 面向 Manifest V3 的构建工具集。"
+    />
+    <title>XT/CORE — Chrome Extension Toolkit</title>
+  </head>
+  <body>
+    <header class="mx-auto flex w-full max-w-7xl items-center justify-between px-6 py-6 lg:px-10">
+      <a href="/" class="group flex items-center gap-3 text-xs font-bold tracking-[0.25em] text-white">
+        <span class="grid h-8 w-8 place-items-center border border-lime-300/50 bg-lime-300/10 text-lime-300 transition group-hover:bg-lime-300 group-hover:text-black">X</span>
+        <span>XT<span class="text-cyan-300">/</span>CORE</span>
+      </a>
+      <nav class="hidden items-center gap-8 text-[0.68rem] uppercase tracking-[0.22em] text-slate-400 md:flex">
+        <a class="transition hover:text-lime-300" href="#stack">Architecture</a>
+        <a class="transition hover:text-lime-300" href="#modules">Modules</a>
+        <a class="transition hover:text-lime-300" href="#matrix">Matrix</a>
+        <a class="transition hover:text-lime-300" href="#examples">Examples</a>
+        <a class="transition hover:text-lime-300" href="#launch">Launch</a>
+      </nav>
+      <a
+        class="border border-cyan-300/50 px-4 py-2 text-[0.68rem] font-bold uppercase tracking-[0.18em] text-cyan-200 transition hover:bg-cyan-300 hover:text-black"
+        href="https://github.com/wenqi42/vite-react-chrome-extension-template-plugin"
+        target="_blank"
+        rel="noreferrer"
+      >GitHub ↗</a>
+    </header>
+
+    <main>
+      <section class="mx-auto grid w-full max-w-7xl gap-14 px-6 pb-24 pt-12 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:px-10 lg:pb-36 lg:pt-20">
+        <div data-reveal>
+          <div class="eyebrow mb-7 flex items-center gap-3">
+            <span class="h-px w-8 bg-lime-300"></span>
+            MV3 TOOLKIT / BUILD 00.1
+          </div>
+          <h1 class="font-display max-w-3xl text-6xl font-black uppercase leading-[0.88] tracking-[-0.06em] text-white sm:text-8xl">
+            Build the<br />
+            <span class="text-gradient">unseen.</span>
+          </h1>
+          <p class="mt-8 max-w-xl text-base leading-8 text-slate-400 sm:text-lg">
+            一个为 Chrome Manifest V3 打磨的 Vite 工具集。把页面、worker、content script、动态注入脚本和权限诊断放进同一条可观察的构建管线。
+          </p>
+          <div class="mt-10 flex flex-wrap gap-3">
+            <a class="glow-acid inline-flex items-center gap-3 bg-lime-300 px-5 py-3 text-xs font-black uppercase tracking-[0.18em] text-black transition hover:-translate-y-1" href="#launch">
+              Initialize <span aria-hidden="true">↗</span>
+            </a>
+            <a class="inline-flex items-center gap-3 border border-slate-700 px-5 py-3 text-xs font-black uppercase tracking-[0.18em] text-slate-200 transition hover:border-cyan-300 hover:text-cyan-200" href="#matrix">
+              Read the matrix
+            </a>
+          </div>
+          <div class="mt-14 grid max-w-xl grid-cols-3 divide-x divide-white/10 border-y border-white/10 py-5">
+            <div class="pr-4">
+              <div class="font-display text-3xl font-bold text-white">MV3</div>
+              <div class="mt-1 text-[0.62rem] uppercase tracking-[0.18em] text-slate-500">Target</div>
+            </div>
+            <div class="px-4">
+              <div class="font-display text-3xl font-bold text-cyan-300">08</div>
+              <div class="mt-1 text-[0.62rem] uppercase tracking-[0.18em] text-slate-500">Module paths</div>
+            </div>
+            <div class="pl-4">
+              <div class="font-display text-3xl font-bold text-lime-300">36</div>
+              <div class="mt-1 text-[0.62rem] uppercase tracking-[0.18em] text-slate-500">Acceptance combos</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="relative" data-reveal>
+          <div class="absolute -right-8 -top-12 hidden font-mono text-[0.6rem] leading-6 tracking-[0.35em] text-cyan-300/60 sm:block">
+            01001110<br />01001111<br />01001001
+          </div>
+          <div id="crt-stage" class="scanlines panel panel-blue relative overflow-hidden p-3">
+            <div class="flex items-center justify-between border-b border-cyan-300/15 px-4 py-3 text-[0.62rem] uppercase tracking-[0.18em] text-slate-500">
+              <span class="flex items-center gap-2"><span class="h-2 w-2 animate-pulse rounded-full bg-lime-300"></span> Signal online</span>
+              <span>CRT-FX / GPU PASS</span>
+            </div>
+            <div class="relative mt-3 aspect-[1.05/1] overflow-hidden bg-[#070a12]">
+              <canvas id="crt-canvas" class="h-full w-full"></canvas>
+              <div class="pointer-events-none absolute inset-0 grid place-items-center">
+                <div class="text-center">
+                  <div class="font-display text-7xl font-black tracking-[-0.1em] text-white/90 sm:text-8xl">V3</div>
+                  <div class="mt-2 text-[0.6rem] uppercase tracking-[0.4em] text-lime-300">Make it manifest</div>
+                </div>
+              </div>
+              <div class="pointer-events-none absolute bottom-4 left-4 text-[0.56rem] uppercase tracking-[0.22em] text-cyan-200/80">CHROME // EXTENSION // SYSTEM</div>
+              <div class="pointer-events-none absolute right-4 top-4 text-right font-mono text-[0.56rem] leading-5 text-white/50">FPS 60<br />GPU READY</div>
+            </div>
+          </div>
+          <div class="absolute -bottom-6 -left-6 hidden w-44 border border-lime-300/30 bg-black/70 p-4 text-[0.62rem] uppercase tracking-[0.16em] text-slate-400 backdrop-blur sm:block">
+            <div class="mb-3 text-lime-300">Live diagnostic</div>
+            <div class="flex items-center justify-between border-b border-white/10 py-2"><span>bundle</span><span class="text-white">stable</span></div>
+            <div class="flex items-center justify-between border-b border-white/10 py-2"><span>reload</span><span class="text-cyan-300">armed</span></div>
+            <div class="flex items-center justify-between py-2"><span>status</span><span class="text-lime-300">ready</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="stack" class="mx-auto w-full max-w-7xl scroll-mt-10 px-6 py-20 lg:px-10 lg:py-28">
+        <div class="mb-14 flex flex-col justify-between gap-5 border-b border-white/10 pb-7 md:flex-row md:items-end">
+          <div>
+            <div class="eyebrow mb-4">01 / System architecture</div>
+            <h2 class="font-display max-w-2xl text-4xl font-black uppercase tracking-[-0.04em] text-white sm:text-6xl">A clean signal chain.</h2>
+          </div>
+          <p class="max-w-xs text-sm leading-7 text-slate-500">每层都只负责一件事，构建输出、开发更新和诊断信息保持可见。</p>
+        </div>
+        <div class="grid gap-4 lg:grid-cols-3">
+          {stack.map((item) => (
+            <article class={`panel group min-h-72 p-6 transition duration-500 hover:-translate-y-2 ${item.tone === 'cyan' ? 'panel-blue' : ''}`} data-reveal>
+              <div class="mb-12 flex items-start justify-between">
+                <span class={`font-mono text-xs ${item.tone === 'acid' ? 'text-lime-300' : item.tone === 'cyan' ? 'text-cyan-300' : 'text-violet-300'}`}>{item.index}</span>
+                <span class="text-[0.6rem] uppercase tracking-[0.2em] text-slate-600">{item.label}</span>
+              </div>
+              <h3 class="font-display max-w-xs text-2xl font-bold uppercase leading-tight text-white">{item.title}</h3>
+              <p class="mt-4 text-sm leading-7 text-slate-500">{item.copy}</p>
+              <div class={`mt-8 h-px w-10 transition-all duration-500 group-hover:w-full ${item.tone === 'acid' ? 'bg-lime-300' : item.tone === 'cyan' ? 'bg-cyan-300' : 'bg-violet-300'}`}></div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section id="modules" class="mx-auto grid w-full max-w-7xl scroll-mt-10 gap-10 px-6 py-20 lg:grid-cols-[0.8fr_1.2fr] lg:px-10 lg:py-28">
+        <div data-reveal>
+          <div class="eyebrow mb-4">02 / Module registry</div>
+          <h2 class="font-display max-w-lg text-4xl font-black uppercase tracking-[-0.04em] text-white sm:text-6xl">Every entry has a purpose.</h2>
+          <p class="mt-6 max-w-md text-sm leading-8 text-slate-500">从自动发现入口到权限来源报告，插件把扩展项目里最容易失控的部分变成可复用的约定。</p>
+          <div class="mt-10 border-l border-lime-300/40 pl-5 text-sm leading-7 text-slate-300">
+            <span class="signal-line">“The build should explain itself.”</span>
+          </div>
+        </div>
+        <div class="panel p-2" data-reveal>
+          {modules.map(([name, detail], index) => (
+            <div class="group flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-white/10 px-5 py-5 last:border-b-0">
+              <span class="w-6 font-mono text-xs text-slate-600">0{index + 1}</span>
+              <span class="w-32 text-xs font-bold tracking-[0.18em] text-cyan-200 transition group-hover:text-lime-300">{name}</span>
+              <span class="text-sm text-slate-500 transition group-hover:text-slate-200">{detail}</span>
+              <span class="ml-auto text-slate-700 transition group-hover:translate-x-1 group-hover:text-lime-300">↗</span>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section id="matrix" class="mx-auto w-full max-w-7xl scroll-mt-10 px-6 py-20 lg:px-10 lg:py-28">
+        <div class="mb-14 flex flex-col justify-between gap-5 border-b border-white/10 pb-7 md:flex-row md:items-end">
+          <div>
+            <div class="eyebrow mb-4">03 / Capability matrix</div>
+            <h2 class="font-display max-w-2xl text-4xl font-black uppercase tracking-[-0.04em] text-white sm:text-6xl">What ships today.</h2>
+          </div>
+          <p class="max-w-xs text-sm leading-7 text-slate-500">只列出已经实现并有验收命令的能力；不支持的项明确标注，不用模糊措辞。</p>
+        </div>
+        <div class="panel p-2" data-reveal>
+          {matrix.map((row, index) => (
+            <div class="grid gap-2 border-b border-white/10 px-5 py-4 last:border-b-0 md:grid-cols-[2.5rem_1.5fr_8rem_1.7fr] md:items-center md:gap-5">
+              <span class="font-mono text-xs text-slate-600">{String(index + 1).padStart(2, '0')}</span>
+              <span class="text-sm text-slate-200">{row.name}</span>
+              <span class={`text-[0.62rem] uppercase tracking-[0.18em] ${row.ready ? 'text-lime-300' : 'text-slate-500'}`}>{row.status}</span>
+              <code class="font-mono text-xs break-all text-cyan-200/90">{row.command}</code>
+            </div>
+          ))}
+        </div>
+        <p class="mt-6 text-xs leading-6 text-slate-500">
+          浏览器验收脚本需要 Node.js 22+ 与 Chrome for Testing；插件、CLI 和静态 Doctor 检查支持 Node.js 18+。完整状态与运行时边界见仓库的 <code class="font-mono text-cyan-200/90">docs/acceptance-matrix.md</code>。
+        </p>
+      </section>
+
+      <section id="examples" class="mx-auto w-full max-w-7xl scroll-mt-10 px-6 py-20 lg:px-10 lg:py-28">
+        <div class="mb-14 flex flex-col justify-between gap-5 border-b border-white/10 pb-7 md:flex-row md:items-end">
+          <div>
+            <div class="eyebrow mb-4">04 / Fixtures</div>
+            <h2 class="font-display max-w-2xl text-4xl font-black uppercase tracking-[-0.04em] text-white sm:text-6xl">Three runnable proofs.</h2>
+          </div>
+          <p class="max-w-xs text-sm leading-7 text-slate-500">示例是仓库 workspace，用于验证插件行为并在真实 Chrome 中验收。</p>
+        </div>
+        <div class="grid gap-4 lg:grid-cols-3">
+          {examples.map((item) => (
+            <article class="panel flex min-h-64 flex-col p-6" data-reveal>
+              <h3 class="font-display text-xl font-bold uppercase tracking-tight text-white">{item.name}</h3>
+              <p class="mt-3 text-sm leading-7 text-slate-500">{item.copy}</p>
+              <div class="mt-auto space-y-2 pt-6 font-mono text-[0.68rem] leading-6 text-cyan-200/90">
+                <div><span class="text-lime-300">›</span> {item.build}</div>
+                <div><span class="text-lime-300">›</span> {item.verify}</div>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section id="launch" class="mx-auto w-full max-w-7xl scroll-mt-10 px-6 pb-24 pt-20 lg:px-10 lg:pb-36 lg:pt-28">
+        <div class="panel relative overflow-hidden p-7 sm:p-12" data-reveal>
+          <div class="absolute -right-24 -top-32 h-80 w-80 rounded-full bg-cyan-300/10 blur-3xl"></div>
+          <div class="relative grid gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:items-end">
+            <div>
+              <div class="eyebrow mb-4">05 / Launch sequence</div>
+              <h2 class="font-display max-w-xl text-4xl font-black uppercase tracking-[-0.05em] text-white sm:text-6xl">Ship your first signal.</h2>
+              <p class="mt-6 max-w-md text-sm leading-8 text-slate-500">用一条命令生成 React + TypeScript 扩展项目：popup、options、side panel、devtools 四个页面模块、background worker 和 en / zh_CN 文案。</p>
+              <ul class="mt-6 space-y-1 font-mono text-[0.68rem] leading-6 text-slate-500">
+                {createFlags.map((flag) => (
+                  <li><span class="text-lime-300">+</span> {flag}</li>
+                ))}
+              </ul>
+            </div>
+            <div class="space-y-4">
+              <div class="border border-white/10 bg-black/50 p-5 font-mono text-xs leading-8 text-slate-400">
+                <div><span class="text-lime-300">›</span> npx create-vite-react-chrome-extension <span class="text-cyan-200">create my-extension --eslint --prettier</span><span class="terminal-caret"></span></div>
+                <div class="mt-3 border-t border-white/10 pt-3 text-slate-600"># Manifest V3 / Tailwind / _locales / auto reload / doctor</div>
+              </div>
+              <div class="border border-white/10 bg-black/50 p-5 font-mono text-xs leading-8 text-slate-400">
+                {projectCommands.map((command) => (
+                  <div><span class="text-lime-300">›</span> {command}</div>
+                ))}
+              </div>
+            </div>
+          </div>
+          <div class="relative mt-12 flex flex-wrap items-center gap-x-8 gap-y-3 border-t border-white/10 pt-5 text-[0.62rem] uppercase tracking-[0.18em] text-slate-500">
+            <span class="text-lime-300">MIT licensed</span>
+            <span>Node 18+ · 浏览器验收 22+</span>
+            <span>Chrome for Testing ready</span>
+            <a class="ml-auto text-cyan-300 transition hover:text-lime-300" href="https://github.com/wenqi42/vite-react-chrome-extension-template-plugin" target="_blank" rel="noreferrer">Open repository ↗</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="mx-auto flex w-full max-w-7xl flex-col gap-3 border-t border-white/10 px-6 py-8 text-[0.62rem] uppercase tracking-[0.18em] text-slate-600 sm:flex-row sm:items-center sm:justify-between lg:px-10">
+      <span>XT/CORE — EXTENSION TEMPLATE PLUGIN</span>
+      <span>Built for the next browser layer <span class="text-lime-300">◆</span></span>
+    </footer>
+
+    <script>
+      import { animate, inView, stagger } from 'motion'
+      import { CRTEffect, presets } from 'crt-fx'
+
+      const revealItems = document.querySelectorAll('[data-reveal]')
+      revealItems.forEach((element, index) => {
+        element.animate(
+          { opacity: [0, 1], transform: ['translateY(24px)', 'translateY(0)'] },
+          { duration: 700, delay: index * 70, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'both' },
+        )
+      })
+
+      inView('article[data-reveal]', (element) => {
+        animate(element, { opacity: 1, transform: 'none' }, { duration: 0.6, delay: stagger(0.08) })
+      })
+
+      const canvas = document.querySelector('#crt-canvas')
+      if (canvas instanceof HTMLCanvasElement) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2)
+        const rect = canvas.getBoundingClientRect()
+        canvas.width = Math.max(1, Math.floor(rect.width * dpr))
+        canvas.height = Math.max(1, Math.floor(rect.height * dpr))
+        const source = document.createElement('canvas')
+        source.width = canvas.width
+        source.height = canvas.height
+        const context = source.getContext('2d')
+        if (context) {
+          const gradient = context.createLinearGradient(0, 0, source.width, source.height)
+          gradient.addColorStop(0, '#101d32')
+          gradient.addColorStop(0.45, '#24134f')
+          gradient.addColorStop(1, '#0c261e')
+          context.fillStyle = gradient
+          context.fillRect(0, 0, source.width, source.height)
+          for (let index = 0; index < 85; index += 1) {
+            context.fillStyle = index % 3 === 0 ? 'rgba(184,255,44,.18)' : 'rgba(66,232,255,.13)'
+            context.fillRect(Math.random() * source.width, Math.random() * source.height, Math.random() * 2 + 1, Math.random() * 2 + 1)
+          }
+        }
+        const crt = new CRTEffect(canvas, {
+          ...presets.arcade,
+          scanlines: { intensity: 0.45, count: 520 },
+          chromatic: { offset: 1.8 },
+          bloom: { strength: 0.4, radius: 3 },
+          noise: { intensity: 0.035, flickerIntensity: 0.02 },
+        })
+        void crt.loadImage(source).then(() => crt.start())
+        window.addEventListener('beforeunload', () => crt.dispose(), { once: true })
+      }
+    </script>
+  </body>
+</html>

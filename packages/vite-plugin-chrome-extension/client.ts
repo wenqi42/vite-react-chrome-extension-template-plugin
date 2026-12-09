@@ -69,6 +69,11 @@ export function defineContentScript(id: string, setup: ContentScriptSetup): Prom
         onDispose(callback) { disposers.push(callback); },
       });
       if (cleanup) disposers.push(cleanup);
+      // Development only: apply pending React Refresh updates after the new
+      // mount rendered, so component state survives the replacement.
+      (globalThis as typeof globalThis & {
+        __chromeExtensionRefreshRuntime?: { performReactRefresh(): unknown };
+      }).__chromeExtensionRefreshRuntime?.performReactRefresh();
     } catch (error) {
       try { await mount.dispose(); } catch { /* Preserve the setup error after attempting every cleanup. */ }
       throw error;

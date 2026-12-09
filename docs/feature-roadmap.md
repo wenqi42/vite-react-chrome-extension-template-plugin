@@ -6,9 +6,10 @@
 
 | 模块 | 能力 |
 | --- | --- |
-| Vite plugin | Manifest V3、页面发现、background/content source entry、权限推导、WAR、Tailwind 和开发 reload |
-| CLI/template | React + TypeScript 模板、popup/options/background、CSS/Less/Sass、可选 ESLint/Prettier |
+| Vite plugin | Manifest V3、页面发现、background/content source entry、动态 content script、权限推导、WAR、Tailwind 和开发 reload |
+| CLI/template | React + TypeScript 模板、popup/options/sidepanel/devtools/background、`_locales` i18n、CSS/Less/Sass、可选 Tailwind/ESLint/Prettier |
 | AI guides | 插件接入、模板创建、构建验证和运行时验收指南 |
+| Site | Astro 技术库介绍站点，按能力矩阵展示能力与命令 |
 
 ## 已支持能力
 
@@ -19,11 +20,16 @@
 - content script source entry 编译为 standalone IIFE；可关闭 standalone 模式交给项目自行管理。
 - CSS、静态资源和动态 chunk 的 WAR 自动收集与用户配置合并。
 - `defineDynamicResource` 动态资源占位符。
-- Babel AST 权限推导、显式权限合并、未知 namespace warning 和 `autoPermissions: false`。
-- Tailwind CSS 4 集成和独立 PostCSS 配置支持。
-- `vite dev` 构建到暂存目录，成功后原子发布并自动 reload；content script 可显式 opt-in 原地 HMR。
+- Babel AST 权限推导、显式权限合并、未知 namespace warning 和 `autoPermissions: false`；映射覆盖全部已文档化 namespace，空数组表示已确认无需权限，并可用 `npm run verify:permission-map` 在真实 Chrome 中交叉验证。
+- Tailwind CSS 4 集成（`@tailwindcss/postcss` 为可选 peer 依赖）和独立 PostCSS 配置支持。
+- `manifest.icons` / `action.default_icon` 的 SVG 引用构建期 warning。
+- `vite dev` 构建到暂存目录，成功后原子发布并自动 reload；content script 可显式 opt-in 原地 HMR，content 模块图含 React 时内置 React Fast Refresh。
+- `contentScripts.dynamic` 声明运行时注入的脚本入口，插件同时从原生 `chrome.scripting` 调用中自动收集：稳定文件名、standalone 输出、映射文件与 WAR。
 - React 与原生 DOM 示例，以及 CLI 的 CSS/Less/Sass、ESLint/Prettier 组合。
+- 模板包含 popup/options/sidepanel/devtools 四个页面模块与 `_locales`（en、zh_CN）i18n 文案。
 - 网络改写示例：side panel 规则管理、当前标签页主动 debugger 附加、响应 header/body 改写，带命中和失败反馈及独立 Chrome/CDP 验收。
+- Extension Doctor：静态、权限来源、开发服务和真实 Chrome 诊断。
+- 打包与生成项目自动验收：36 组合 × Vite 5/6/7 的安装、构建、产物校验与 Chrome 加载。
 
 ## 开发 reload 契约
 
@@ -36,16 +42,17 @@
 - Chrome 116+：开发 worker 使用 20 秒 WebSocket 心跳。
 - 正式构建：不包含 reload client、开发 host permission 或开发 CSP。
 
-这是真实的完整 reload，不保留组件状态，也不替换已注入到宿主网页的 content script。
+这是真实的完整 reload，不保留组件状态，也不替换已注入到宿主网页的 content script。`contentScripts: { hmr: true }` 启用 content script 原地更新；content 模块图包含 React 时内置 React Fast Refresh，组件实现原地替换并保留 hooks state。动态 content script 始终走完整扩展 reload。
 
 ## 后续方向
 
-1. 更多框架对生命周期清理和显式 data 保留的适配。
-2. 页面状态保留的 HMR 适配。
+1. 更多框架对生命周期清理和显式 data 保留的适配，以及 Vue 等框架的 Fast Refresh。
+2. 扩展页面状态保留的 HMR 适配。
 3. 更完整的 Manifest 类型和 schema diagnostics。
-4. 动态 content script 注册与更多框架 fixture。
+4. 动态 content script 的原地更新（当前为完整扩展 reload）与更多框架 fixture。
 5. 可选 Firefox target 和 browser polyfill。
-6. 将网络改写示例扩展为规则集导入导出、请求阶段改写和更细粒度的响应类型策略。
+6. Vite 8 / Rolldown 支持与验收矩阵扩展。
+7. 将网络改写示例扩展为请求阶段改写和更细粒度的响应类型策略。
 
 每个后续能力都需要同步 API 类型、测试、模板验证、公开文档和 Chrome runtime 证据后再标记为支持。
 
@@ -59,3 +66,5 @@
 - [Content script 边界](features/case-07-content-reload-boundaries.md)
 - [框架无关 fixture](features/case-13-framework-agnostic.md)
 - [Network rewrite sidebar](features/case-14-network-rewrite-sidebar.md)
+- [动态 content script 构建](features/case-19-dynamic-content-scripts.md)
+- [模板页面入口与 i18n](features/case-20-template-modules-and-i18n.md)

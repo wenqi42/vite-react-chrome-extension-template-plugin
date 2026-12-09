@@ -17,6 +17,7 @@ import chromeExtension, {
   mergeWebAccessibleResources,
   manifestEntryReferences,
   manifestContentScriptEntries,
+  manifestIconDiagnostics,
   manifestReferenceEntries,
   pagesToManifest,
   rewriteManifestReferences,
@@ -73,6 +74,50 @@ async function manifest(plugin: Plugin, warn = vi.fn()) {
 
 afterEach(() => {
   vi.restoreAllMocks()
+})
+
+describe('checked-in Chrome permission map', () => {
+  const map = JSON.parse(
+    fs.readFileSync(new URL('../chrome-permission-map.json', import.meta.url), 'utf8'),
+  ) as {
+    apis: Record<string, string[]>
+    coverage: { documented: number; mapped: number; missingPages: string[]; reviewed: string[] }
+    reviewed: Record<string, { permissions: string[]; reason: string }>
+  }
+
+  it('maps every documented namespace with well-formed permission lists', () => {
+    expect(map.coverage.missingPages).toEqual([])
+    expect(map.coverage.mapped).toBeGreaterThanOrEqual(map.coverage.documented)
+    for (const [namespace, permissions] of Object.entries(map.apis)) {
+      expect(Array.isArray(permissions), namespace).toBe(true)
+      for (const permission of permissions) {
+        expect(permission, namespace).toMatch(/^[a-zA-Z][\w]*(\.[a-zA-Z]\w*)*$/)
+      }
+    }
+  })
+
+  it('covers namespaces that require permissions and records the ones that do not', () => {
+    const required = ['tabGroups', 'proxy', 'processes', 'desktopCapture', 'dns', 'documentScan', 'platformKeys', 'loginState', 'printingMetrics', 'certificateProvider', 'audio', 'search']
+    for (const namespace of required) {
+      expect(map.apis[namespace]?.length, namespace).toBeGreaterThan(0)
+    }
+    expect(map.apis.instanceID).toEqual(['gcm'])
+    expect(map.apis.system).toEqual(['system.cpu', 'system.display', 'system.memory', 'system.storage'])
+    expect(map.apis.enterprise).toEqual(['enterprise.deviceAttributes', 'enterprise.hardwarePlatform', 'enterprise.login', 'enterprise.networkingAttributes', 'enterprise.platformKeys'])
+    for (const namespace of ['action', 'commands', 'devtools', 'dom', 'events', 'extension', 'extensionTypes', 'i18n', 'mimeHandler', 'omnibox', 'permissions', 'runtime', 'types']) {
+      expect(map.apis[namespace], namespace).toEqual([])
+    }
+  })
+
+  it('keeps reviewed decisions and their provenance in sync', () => {
+    expect(Object.keys(map.reviewed).sort()).toEqual(map.coverage.reviewed)
+    for (const [namespace, decision] of Object.entries(map.reviewed)) {
+      expect(map.apis[namespace], namespace).toEqual(decision.permissions)
+      expect(decision.reason.length, namespace).toBeGreaterThan(20)
+    }
+    expect(map.apis.tabs).toEqual(['tabs'])
+    expect(map.apis.windows).toEqual(['tabs'])
+  })
 })
 
 describe('CASE-06 watch permission ownership', () => {
@@ -538,6 +583,43 @@ describe('plugin hooks', () => {
     await expect(hook(plugin.config)({ root: '/workspace' } as any, { command: 'build', mode: 'test' })).resolves.toBeUndefined()
   })
 
+  it('fails with an actionable error when the optional Tailwind peer is missing', async () => {
+    vi.resetModules()
+    vi.doMock('@tailwindcss/postcss', () => {
+      throw new Error('Cannot find package "@tailwindcss/postcss"')
+    })
+    const { default: isolated } = await import('../index.js')
+    const plugin = isolated({ pages: false })
+    await expect(hook(plugin.config)({ root: '/workspace' } as any, { command: 'build', mode: 'test' }))
+      .rejects.toThrow(/@tailwindcss\/postcss.*tailwind: false/s)
+    const disabled = isolated({ pages: false, tailwind: false })
+    await expect(hook(disabled.config)({ root: '/workspace' } as any, { command: 'build', mode: 'test' })).resolves.toBeUndefined()
+    vi.doUnmock('@tailwindcss/postcss')
+    vi.resetModules()
+  })
+
+  it('warns about SVG manifest icons that Chrome cannot load', () => {
+    const diagnostics = manifestIconDiagnostics({
+      manifest_version: 3,
+      name: 'Icons',
+      version: '1.0.0',
+      icons: { 16: 'icon.svg', 48: 'icon-48.png' },
+      action: { default_icon: { 16: 'action.svg' } },
+    })
+    expect(diagnostics).toEqual([
+      expect.objectContaining({ level: 'warning', field: 'manifest.action.default_icon.16' }),
+      expect.objectContaining({ level: 'warning', field: 'manifest.icons.16' }),
+    ])
+    expect(diagnostics[0].message).toMatch(/SVG/)
+    expect(manifestIconDiagnostics({
+      manifest_version: 3,
+      name: 'Icons',
+      version: '1.0.0',
+      icons: { 16: 'icon-16.png' },
+      action: { default_icon: 'icon-32.png' },
+    })).toEqual([])
+  })
+
   it('discovers pages, merges user Rollup input/output, and updates resolved input', async () => {
     const root = `/tmp/vite-plugin-config-${Date.now()}`
     fs.mkdirSync(path.join(root, 'modules', 'popup'), { recursive: true })
@@ -668,6 +750,25 @@ describe('plugin hooks', () => {
     const result = await hook(plugin.config)({ root: '/workspace', build: { rollupOptions: { input: '/entry.ts' } } } as any, { command: 'build', mode: 'test' })
     expect(result?.build?.rollupOptions?.input).toBe('/entry.ts')
     expect((result?.build?.rollupOptions?.output as any)?.assetFileNames).toBe('styles/[name].css')
+  })
+
+  it('keeps the project asset pattern unless the plugin option overrides it', async () => {
+    const projectPattern = (asset: { name?: string }) => asset.name?.endsWith('.css') ? 'css/[name][extname]' : 'assets/[name][extname]'
+    const project = await hook(chromeExtension({ pages: { popup: 'pages/popup.html' } }).config)(
+      { root: '/workspace', build: { rollupOptions: { output: { assetFileNames: projectPattern } } } } as any,
+      { command: 'build', mode: 'test' },
+    )
+    expect((project?.build?.rollupOptions?.output as any)?.assetFileNames).toBe(projectPattern)
+    const overridden = await hook(chromeExtension({ pages: { popup: 'pages/popup.html' }, assetFileNames: 'styles/[name].css' }).config)(
+      { root: '/workspace', build: { rollupOptions: { output: { assetFileNames: projectPattern } } } } as any,
+      { command: 'build', mode: 'test' },
+    )
+    expect((overridden?.build?.rollupOptions?.output as any)?.assetFileNames).toBe('styles/[name].css')
+    const fallback = await hook(chromeExtension({ pages: { popup: 'pages/popup.html' } }).config)(
+      { root: '/workspace' } as any,
+      { command: 'build', mode: 'test' },
+    )
+    expect((fallback?.build?.rollupOptions?.output as any)?.assetFileNames).toBe('assets/css/[name][extname]')
   })
 
   it('skips transforms in serve, node_modules, and unsupported files', async () => {

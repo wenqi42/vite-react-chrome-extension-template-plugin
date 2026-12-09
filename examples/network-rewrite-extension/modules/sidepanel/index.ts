@@ -1,13 +1,7 @@
 import './style.css'
+import { parseRules, serializeRules, type RewriteRule } from './rules-io'
 
-type Rule = {
-  id: string
-  enabled: boolean
-  urlContains: string
-  resourceTypes: string[]
-  headerScript: string
-  bodyScript: string
-}
+type Rule = RewriteRule
 
 type State = {
   attachedTabId: number | null; tabTitle: string; rules: Rule[]
@@ -35,14 +29,20 @@ function render() {
     <header><div><h1>Network Rewrite</h1><p id="connection"></p></div><button id="attach"></button></header>
     <section class="notice" id="attachment-notice"></section>
     <section class="activity"><p id="activity"></p><p id="last-error" role="status"></p></section>
-    <section class="toolbar"><button id="add">Add rule</button><button id="save">Save rules</button><span>${state.rules.length} rule(s)</span></section>
+    <section class="toolbar">
+      <div class="actions"><button id="add">Add rule</button><button id="save">Save rules</button></div>
+      <div class="actions"><button id="export">Export rules</button><button id="import">Import rules</button><input id="import-file" type="file" accept="application/json,.json" hidden></div>
+      <span>${state.rules.length} rule(s)</span>
+    </section>
     <div id="rules">${state.rules.map((rule, index) => `
       <article class="rule" data-index="${index}">
         <div class="rule-head"><label><input data-field="enabled" type="checkbox" ${rule.enabled ? 'checked' : ''}> enabled</label><button data-action="remove">Remove</button></div>
-        <label>URL contains<input data-field="urlContains" value="${escapeHtml(rule.urlContains)}" placeholder="api.example.com/data"></label>
+        <label><span>URL contains <small>* matches any characters</small></span><input data-field="urlContains" value="${escapeHtml(rule.urlContains)}" placeholder="*.example.com/api/*"></label>
         <label>Resource types<input data-field="resourceTypes" value="${escapeHtml(rule.resourceTypes.join(', '))}" placeholder="XHR, Fetch, Document"></label>
-        <label>Header script <small>return an array of {name, value}</small><textarea data-field="headerScript">${escapeHtml(rule.headerScript)}</textarea></label>
-        <label>Body script <small>return a string or { body, headers }</small><textarea data-field="bodyScript">${escapeHtml(rule.bodyScript)}</textarea></label>
+        <div class="field-head"><span>Header script <small>return an array of {name, value}</small></span><span class="actions"><button data-action="console">Script console</button><button data-action="devtools">DevTools</button></span></div>
+        <textarea data-field="headerScript">${escapeHtml(rule.headerScript)}</textarea>
+        <div class="field-head"><span>Body script <small>return a string or { body, headers }</small></span><span class="actions"><button data-action="console">Script console</button><button data-action="devtools">DevTools</button></span></div>
+        <textarea data-field="bodyScript">${escapeHtml(rule.bodyScript)}</textarea>
       </article>`).join('')}</div>
     <footer id="status"></footer>`
   bind()
@@ -89,6 +89,39 @@ async function send<T>(message: unknown): Promise<T> {
   return response.data as T
 }
 
+function exportRules() {
+  readRulesFromForm()
+  const url = URL.createObjectURL(new Blob([serializeRules(state.rules)], { type: 'application/json' }))
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = 'network-rewrite-rules.json'
+  anchor.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  setStatus(`Exported ${state.rules.length} rule(s).`)
+}
+
+async function importRules(file: File) {
+  try {
+    const rules = parseRules(await file.text())
+    state.rules = rules
+    render()
+    setStatus(`Imported ${rules.length} rule(s). Click Save rules to apply.`)
+  } catch (error) {
+    setStatus(`Import failed: ${error instanceof Error ? error.message : String(error)}`, true)
+  }
+}
+
+function openScriptConsole() {
+  void chrome.tabs.create({ url: chrome.runtime.getURL('modules/console/index.html') })
+    .catch(error => setStatus(String(error), true))
+}
+
+function openChromeDevtools() {
+  const url = `chrome://extensions/?id=${chrome.runtime.id}`
+  void chrome.tabs.create({ url })
+    .catch(error => setStatus(`Unable to open ${url}: ${String(error)}`, true))
+}
+
 function bind() {
   document.querySelector('#attach')?.addEventListener('click', async () => {
     pendingAction = true
@@ -111,6 +144,16 @@ function bind() {
     }
     catch (error) { setStatus(String(error), true) }
   })
+  document.querySelector('#export')?.addEventListener('click', exportRules)
+  const fileInput = document.querySelector<HTMLInputElement>('#import-file')
+  document.querySelector('#import')?.addEventListener('click', () => fileInput?.click())
+  fileInput?.addEventListener('change', () => {
+    const file = fileInput.files?.[0]
+    fileInput.value = ''
+    if (file) void importRules(file)
+  })
+  document.querySelectorAll<HTMLButtonElement>('[data-action="console"]').forEach(button => button.addEventListener('click', openScriptConsole))
+  document.querySelectorAll<HTMLButtonElement>('[data-action="devtools"]').forEach(button => button.addEventListener('click', openChromeDevtools))
   document.querySelectorAll<HTMLButtonElement>('[data-action="remove"]').forEach(button => button.addEventListener('click', () => {
     readRulesFromForm(); state.rules.splice(Number(button.closest<HTMLElement>('.rule')!.dataset.index), 1); render()
   }))

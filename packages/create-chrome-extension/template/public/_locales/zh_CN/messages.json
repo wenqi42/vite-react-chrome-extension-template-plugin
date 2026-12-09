@@ -1,0 +1,46 @@
+{
+  "extName": {
+    "message": "My Chrome Extension",
+    "description": "Extension name shown in Chrome and the Web Store."
+  },
+  "extDescription": {
+    "message": "使用 Vite 和 React 创建的 Chrome 扩展。",
+    "description": "Extension description shown in Chrome and the Web Store."
+  },
+  "popupTitle": {
+    "message": "扩展已就绪。",
+    "description": "Heading of the popup page."
+  },
+  "popupBody": {
+    "message": "编辑 modules/popup/index.tsx，然后在 Chrome 中加载 dist。",
+    "description": "Body text of the popup page."
+  },
+  "popupAction": {
+    "message": "阅读扩展文档",
+    "description": "Label of the popup button that opens the Chrome extension docs."
+  },
+  "optionsTitle": {
+    "message": "扩展选项",
+    "description": "Heading of the options page."
+  },
+  "optionsBody": {
+    "message": "编辑 modules/options/index.tsx 来配置此页面。",
+    "description": "Body text of the options page."
+  },
+  "sidepanelTitle": {
+    "message": "侧边栏",
+    "description": "Heading of the side panel page."
+  },
+  "sidepanelBody": {
+    "message": "编辑 modules/sidepanel/index.tsx 来构建此面板。",
+    "description": "Body text of the side panel page."
+  },
+  "devtoolsTitle": {
+    "message": "DevTools 面板",
+    "description": "Heading of the DevTools page."
+  },
+  "devtoolsBody": {
+    "message": "编辑 modules/devtools/index.tsx 来扩展 Chrome DevTools。",
+    "description": "Body text of the DevTools page."
+  }
+}

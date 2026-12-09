@@ -24,6 +24,37 @@ npm run build
 
 侧栏显示命中、成功改写和失败次数。`Matched 0` 表示还没有请求命中规则；脚本失败会显示最近错误。关闭再打开侧栏会恢复保存的规则，后台状态刷新不会覆盖编辑器中未保存的输入。点击 `Detach` 停止拦截。
 
+## URL 匹配
+
+`URL contains` 是区分大小写的“包含”匹配：
+
+- 不含 `*` 时按字面量子串匹配；
+- 含 `*` 时 `*` 匹配任意长度的字符（包括 `/` 和查询串），其余字符仍按字面量，不做正则解析；
+- 留空匹配所有 URL。
+
+例如 `*/api/te*t` 命中 `https://example.test/api/text?a=b`，`*/api/*/users` 命中 `https://example.test/api/v1/users`。`.`、`(`、`?`、`|`、`[` 等字符按字面量匹配。
+
+资源类型按 CDP 上报的 `resourceType` 精确匹配（忽略大小写）。页面的 `fetch()` 和 `XMLHttpRequest` 在 CDP 中都可能上报为 `XHR`，只填 `Fetch` 可能不命中；建议填写 `Fetch, XHR` 或留空。
+
+## 导入导出
+
+- `Export rules` 把编辑器中的规则（包括未保存的输入）导出为 `network-rewrite-rules.json`，内容是 `{ "version": 1, "rules": [...] }`。
+- `Import rules` 选择 JSON 文件后**替换**编辑器中的规则，并提示需要点击 `Save rules` 才会生效；导入本身不修改已保存规则，也不启动拦截。
+- 导入接受 `{ "rules": [...] }` 或直接的规则数组；缺失字段使用默认值（`enabled: true`、脚本为空、`resourceTypes: []`），`resourceTypes` 也接受逗号分隔字符串。
+- 文件不是合法 JSON，或任一规则字段类型错误时，编辑器内容保持不变并显示错误，不会产生半成品规则。
+
+## 脚本 console
+
+脚本中的 `console.log/info/warn/error/debug` 会转发到扩展内的脚本 console 页面：
+
+- 侧栏每个规则的 Header script、Body script 旁都有 `Script console` 按钮，点击在新标签页打开 `modules/console/index.html`；
+- 页面按 `header` / `body`、级别和 URL 显示日志，`Clear` 清空；后台最多保留最近 200 条；
+- 转发不影响脚本返回值，也不阻塞响应。
+
+脚本通过参数拿到 `console`，因此 `globalThis.console` 不会被转发。`log`、`info`、`warn`、`error`、`debug` 五个级别会转发；其它方法（`table`、`dir`、`trace`、`time` 等）仍走 sandbox 的原生 console，不转发，也不会让脚本失败。`console.*` 的参数会被同步序列化，可能触发 getter 或 `toJSON`，无法序列化时显示 `[unserializable]`；转发失败不会让脚本抛错。脚本因此多出第 4 个形参 `console`。
+
+脚本旁的 `DevTools` 按钮会打开 `chrome://extensions/?id=<扩展 id>`，也就是扩展管理页；在那里点 `检查视图 offscreen.html`，再在 Console 里切换到 sandbox iframe 上下文，就能看到同一份脚本输出。扩展 API 不能直接打开某个视图的 DevTools 窗口，所以无法做到真正的一键进入 DevTools；浏览器拒绝打开 `chrome://` 时侧栏会显示错误。
+
 示例 body script：
 
 ```js
@@ -53,6 +84,12 @@ return {
   headers: [...headers, { name: 'x-rewritten', value: '1' }],
 }
 ```
+
+## 图标
+
+`public/icon-{16,32,48,128}.png` 是扩展图标，manifest 的 `icons` 与 `action.default_icon` 直接引用这些 PNG。
+
+Chrome 只加载栅格格式的 manifest 图标：实测 Chrome for Testing 151 对 SVG 引用会静默回退为首字母图标，并且不产生任何 manifest 或运行时错误。因此插件在构建时对 `.svg` 图标引用输出 warning，`npm run verify:extension` 也会把它列为 warning。
 
 ## 设计边界
 

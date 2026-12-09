@@ -17,10 +17,10 @@ This repository contains a Vite plugin, a project generator, examples and AI int
 1. Manifest generation targets Chrome MV3. It validates common fields and local references; it is not a complete Chrome schema validator.
 2. `manifest` is the final configuration layer. Objects merge recursively, arrays replace whole values, and explicit permissions merge with inferred permissions.
 3. Permission inference uses Babel AST member expressions. Do not replace it with substring matching. `autoPermissions: false` remains the manual escape hatch; host permissions stay manual.
-4. `defineBackground`, source-entry path rewriting, standalone content-script output, automatic WAR collection, Tailwind integration and `defineDynamicResource` are public behavior.
+4. `defineBackground`, source-entry path rewriting, standalone content-script output, automatic WAR collection, Tailwind integration and `defineDynamicResource` are public behavior. Dynamic content scripts are collected from native `chrome.scripting` calls and rewritten to output paths, with `contentScripts.dynamic` as the explicit fallback.
 5. `vite dev` defaults to build-backed reload. It publishes only successful staged builds, preserves the last successful output on failure, and cleans watchers and temporary directories on close. `liveReload: false` disables this layer.
-6. Default development updates use full reload, without UI state preservation or replacement of already injected content scripts. Opt-in `contentScripts: { hmr: true }` uses the client lifecycle for supported ISOLATED/MAIN entries, explicit data retention and disposal. It does not provide framework Fast Refresh or automatic cleanup of arbitrary scripts. Unsupported entries and shared/background/Manifest changes retain full reload; keep these boundaries explicit.
-7. The template keeps TypeScript, `@types/chrome`, ESLint, Prettier and CSS/Less/Sass choices explicit and independent. Do not force optional tools into every project.
+6. Default development updates use full reload, without UI state preservation or replacement of already injected content scripts. Opt-in `contentScripts: { hmr: true }` uses the client lifecycle for supported ISOLATED/MAIN entries, explicit data retention and disposal. React Fast Refresh is built in when the content module graph includes React; other frameworks get no Fast Refresh, and there is no automatic cleanup of arbitrary scripts. Unsupported entries and shared/background/Manifest changes retain full reload; dynamic content scripts always reload the extension; keep these boundaries explicit.
+7. The template keeps TypeScript, `@types/chrome`, ESLint, Prettier, Tailwind and CSS/Less/Sass choices explicit and independent, and ships popup/options/sidepanel/devtools modules plus `_locales` catalogs. Do not force optional tools into every project.
 8. The CLI rejects non-empty targets and must not leave partial output after cancellation or invalid input.
 9. Using CodeGraph to get the target code instead of `grep` to reduce false positives if CodeGraph is existed.
 
@@ -35,7 +35,10 @@ npm test
 npm run test:coverage
 npm run build:example
 npm run build:vanilla-example
+npm run build:network-example
 npm run verify:extension -- --dist <dist>
+npm run site:check
+npm run site:build
 ```
 
 For development reload, use Chrome for Testing with Developer mode enabled:
@@ -43,9 +46,15 @@ For development reload, use Chrome for Testing with Developer mode enabled:
 ```bash
 npm run test:dev-reload -- --chrome <chrome-for-testing>
 npm run test:content-hmr -- --chrome <chrome-for-testing>
+npm run test:react-refresh -- --chrome <chrome-for-testing>
+npm run test:dynamic-scripts -- --chrome <chrome-for-testing>
+npm run test:dynamic-scripts -- --native --chrome <chrome-for-testing>
 npm run test:doctor -- --chrome <chrome-for-testing>
+npm run verify:permission-map -- --chrome <chrome-for-testing>
 npm run test:acceptance -- --chrome <chrome-for-testing>
 ```
+
+Browser acceptance scripts need Node.js 22+ and Chrome for Testing; the plugin, CLI and static Doctor checks support Node.js 18+.
 
 `test:acceptance` without `--case` runs all 36 style/tool/Vite combinations from packed artifacts in external projects. A selected case is focused evidence only. Include `client.ts`, `content-hmr.ts`, `doctor.ts` and acceptance planning in core coverage; do not hide new runtime logic behind an old module's coverage result. Diagnostic provenance describes active build modules, and host permissions remain manual except development-only permissions explicitly needed by the enabled update layer.
 

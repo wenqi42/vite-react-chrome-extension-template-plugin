@@ -17,6 +17,7 @@ coverage
 .cache
 .vite
 .turbo
+.astro
 *.tsbuildinfo
 
 # Package-manager debug logs

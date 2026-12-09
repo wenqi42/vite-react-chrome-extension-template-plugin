@@ -1,0 +1,46 @@
+{
+  "extName": {
+    "message": "My Chrome Extension",
+    "description": "Extension name shown in Chrome and the Web Store."
+  },
+  "extDescription": {
+    "message": "A Chrome extension created with Vite and React.",
+    "description": "Extension description shown in Chrome and the Web Store."
+  },
+  "popupTitle": {
+    "message": "Your extension is ready.",
+    "description": "Heading of the popup page."
+  },
+  "popupBody": {
+    "message": "Edit modules/popup/index.tsx and load dist in Chrome.",
+    "description": "Body text of the popup page."
+  },
+  "popupAction": {
+    "message": "Read extension docs",
+    "description": "Label of the popup button that opens the Chrome extension docs."
+  },
+  "optionsTitle": {
+    "message": "Extension options",
+    "description": "Heading of the options page."
+  },
+  "optionsBody": {
+    "message": "Edit modules/options/index.tsx to configure this page.",
+    "description": "Body text of the options page."
+  },
+  "sidepanelTitle": {
+    "message": "Side panel",
+    "description": "Heading of the side panel page."
+  },
+  "sidepanelBody": {
+    "message": "Edit modules/sidepanel/index.tsx to build this panel.",
+    "description": "Body text of the side panel page."
+  },
+  "devtoolsTitle": {
+    "message": "DevTools panel",
+    "description": "Heading of the DevTools page."
+  },
+  "devtoolsBody": {
+    "message": "Edit modules/devtools/index.tsx to extend Chrome DevTools.",
+    "description": "Body text of the DevTools page."
+  }
+}
