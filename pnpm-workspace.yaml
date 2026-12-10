@@ -1,3 +1,5 @@
+allowBuilds:
+  esbuild: set this to true or false
 # Dependencies and workspaces are managed by npm and package-lock.json.
 # Let pnpm run existing scripts without automatically reinstalling dependencies.
 verifyDepsBeforeRun: false

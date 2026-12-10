@@ -1,0 +1,228 @@
+---
+// Fonts are imported as modules so Vite resolves and emits their woff2 files.
+import '@fontsource/chakra-petch/latin-500.css'
+import '@fontsource/chakra-petch/latin-600.css'
+import '@fontsource/chakra-petch/latin-700.css'
+import '@fontsource/ibm-plex-mono/latin-400.css'
+import '@fontsource/ibm-plex-mono/latin-500.css'
+import '@fontsource/ibm-plex-sans/latin-400.css'
+import '@fontsource/ibm-plex-sans/latin-500.css'
+import '@fontsource/ibm-plex-sans/latin-600.css'
+import '../styles/global.css'
+import type { Lang, Route } from '../content/types'
+import { href, ui } from '../i18n'
+import SiteFooter from './SiteFooter.astro'
+import SiteHeader from './SiteHeader.astro'
+
+interface Props {
+  lang: Lang
+  route: Route
+  title: string
+  description: string
+}
+
+const { lang, route, title, description } = Astro.props
+const t = ui[lang]
+const origin = Astro.site ?? new URL('http://localhost')
+const zhHref = new URL(href('zh', route), origin).href
+const enHref = new URL(href('en', route), origin).href
+---
+
+<!doctype html>
+<html lang={lang === 'zh' ? 'zh-CN' : 'en'}>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0a1f8f" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={lang === 'zh' ? zhHref : enHref} />
+    <link rel="alternate" hreflang="zh-CN" href={zhHref} />
+    <link rel="alternate" hreflang="en" href={enHref} />
+    <link rel="alternate" hreflang="x-default" href={zhHref} />
+    <script is:inline>
+      // Reveal animations only hide content once this script runs, and the
+      // fallback class guarantees nothing stays invisible if the bundle fails.
+      document.documentElement.classList.add('js')
+      window.setTimeout(function () {
+        if (!document.documentElement.dataset.motion) {
+          document.documentElement.classList.add('js-fallback')
+        }
+      }, 2600)
+    </script>
+  </head>
+  <body>
+    <div class="bg" aria-hidden="true">
+      <div class="bg-blob bg-blob-cyan"></div>
+      <div class="bg-blob bg-blob-violet"></div>
+      <div class="bg-blob bg-blob-pink"></div>
+      <div class="bg-grid"></div>
+      <div class="bg-spot"></div>
+    </div>
+
+    <a class="skip" href="#main">{t.skip}</a>
+    <SiteHeader lang={lang} route={route} />
+    <main id="main">
+      <slot />
+    </main>
+    <SiteFooter lang={lang} route={route} />
+
+    <script>
+      import { animate } from 'motion'
+
+      const root = document.documentElement
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      root.dataset.motion = 'on'
+
+      /* Page spotlight follows the pointer. */
+      window.addEventListener(
+        'pointermove',
+        event => {
+          root.style.setProperty('--mx', `${event.clientX}px`)
+          root.style.setProperty('--my', `${event.clientY}px`)
+        },
+        { passive: true },
+      )
+
+      /* Cards and steps light up under the pointer. */
+      document.addEventListener(
+        'pointermove',
+        event => {
+          const target = event.target as HTMLElement | null
+          const glow = target?.closest<HTMLElement>('.card, .step')
+          if (!glow) return
+          const rect = glow.getBoundingClientRect()
+          glow.style.setProperty('--mx', `${event.clientX - rect.left}px`)
+          glow.style.setProperty('--my', `${event.clientY - rect.top}px`)
+        },
+        { passive: true },
+      )
+
+      /* Scroll reveals. */
+      if (reduced) {
+        root.classList.add('js-fallback')
+      } else {
+        const reveal = new IntersectionObserver(
+          entries => {
+            for (const entry of entries) {
+              if (!entry.isIntersecting) continue
+              const element = entry.target as HTMLElement
+              reveal.unobserve(element)
+              animate(
+                element,
+                {
+                  opacity: [0, 1],
+                  transform: ['translateY(28px) scale(0.985)', 'translateY(0px) scale(1)'],
+                },
+                {
+                  duration: 0.8,
+                  delay: Number(element.dataset.delay ?? 0) / 1000,
+                  ease: [0.22, 0.8, 0.2, 1],
+                },
+              )
+            }
+          },
+          { rootMargin: '0px 0px -8% 0px', threshold: 0 },
+        )
+        document.querySelectorAll<HTMLElement>('[data-reveal]').forEach(element => reveal.observe(element))
+      }
+
+      /* Typewriter for the hero command. */
+      document.querySelectorAll<HTMLElement>('[data-typed]').forEach(element => {
+        const text = element.dataset.typed ?? ''
+        if (reduced || !text) return
+        const caret = document.createElement('span')
+        caret.className = 'cmd-caret'
+        element.textContent = ''
+        let index = 0
+        const step = () => {
+          index += 1
+          element.textContent = text.slice(0, index)
+          element.append(caret)
+          if (index < text.length) window.setTimeout(step, 16)
+          else window.setTimeout(() => caret.remove(), 2600)
+        }
+        window.setTimeout(step, 700)
+      })
+
+      /* Count-up numbers. */
+      document.querySelectorAll<HTMLElement>('[data-count]').forEach(element => {
+        const target = element.dataset.count ?? ''
+        const match = /^(\d+)(.*)$/.exec(target)
+        if (!match || reduced) return
+        const [, digits, rest] = match
+        const counter = new IntersectionObserver(
+          entries => {
+            for (const entry of entries) {
+              if (!entry.isIntersecting) continue
+              counter.disconnect()
+              animate(0, Number(digits), {
+                duration: 1.2,
+                ease: 'easeOut',
+                onUpdate: value => {
+                  element.textContent = `${Math.round(value)}${rest}`
+                },
+              })
+            }
+          },
+          { threshold: 0.4 },
+        )
+        counter.observe(element)
+      })
+
+      /* Sidebar highlights the section currently in view. */
+      const navLinks = [...document.querySelectorAll<HTMLAnchorElement>('.docs-nav-list a')]
+      if (navLinks.length > 0) {
+        const byId = new Map(navLinks.map(link => [link.getAttribute('href')?.slice(1) ?? '', link]))
+        const spy = new IntersectionObserver(
+          entries => {
+            for (const entry of entries) {
+              if (!entry.isIntersecting) continue
+              navLinks.forEach(link => link.classList.remove('is-current'))
+              byId.get(entry.target.id)?.classList.add('is-current')
+            }
+          },
+          { rootMargin: '-18% 0px -68% 0px' },
+        )
+        document.querySelectorAll('.doc-section').forEach(section => spy.observe(section))
+      }
+
+      /* Copy buttons. */
+      document.querySelectorAll<HTMLElement>('[data-cmd]').forEach(block => {
+        const button = block.querySelector<HTMLButtonElement>('[data-copy]')
+        const label = block.querySelector<HTMLElement>('[data-copy-label]')
+        if (!button || !label) return
+        const original = label.textContent ?? ''
+        const copied = button.dataset.copiedLabel ?? original
+
+        button.addEventListener('click', async () => {
+          const text = [...block.querySelectorAll('[data-cmd-line]')]
+            .map(line => line.querySelector('.cmd-text')?.textContent?.trim() ?? '')
+            .join('\n')
+
+          try {
+            await navigator.clipboard.writeText(text)
+          } catch {
+            const area = document.createElement('textarea')
+            area.value = text
+            area.setAttribute('readonly', '')
+            area.style.position = 'fixed'
+            area.style.opacity = '0'
+            document.body.append(area)
+            area.select()
+            document.execCommand('copy')
+            area.remove()
+          }
+
+          button.dataset.copied = 'true'
+          label.textContent = copied
+          window.setTimeout(() => {
+            button.dataset.copied = 'false'
+            label.textContent = original
+          }, 1600)
+        })
+      })
+    </script>
+  </body>
+</html>

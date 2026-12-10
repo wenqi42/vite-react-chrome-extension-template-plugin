@@ -1,0 +1,47 @@
+---
+import type { DocsContent, Lang, Route } from '../content/types'
+import { ui } from '../i18n'
+import BaseLayout from './BaseLayout.astro'
+import DocSection from './DocSection.astro'
+
+interface Props {
+  content: DocsContent
+  lang: Lang
+  route: Route
+}
+
+const { content, lang, route } = Astro.props
+const t = ui[lang]
+---
+
+<BaseLayout lang={lang} route={route} title={content.meta.title} description={content.meta.description}>
+  <section class="page-head">
+    <div class="page-head-inner" data-reveal>
+      <span class="eyebrow">{content.eyebrow}</span>
+      <h1>{content.title}</h1>
+      <p>{content.intro}</p>
+    </div>
+  </section>
+
+  <div class="docs">
+    <aside class="docs-nav">
+      <p class="docs-nav-title">{t.onThisPage}</p>
+      <ol class="docs-nav-list">
+        {
+          content.sections.map(section => (
+            <li>
+              <a href={`#${section.id}`}>
+                <span class="docs-nav-code">{section.code}</span>
+                <span class="docs-nav-text">{section.title}</span>
+              </a>
+            </li>
+          ))
+        }
+      </ol>
+    </aside>
+
+    <div class="docs-body">
+      {content.sections.map((section, index) => <DocSection section={section} lang={lang} index={index} />)}
+    </div>
+  </div>
+</BaseLayout>

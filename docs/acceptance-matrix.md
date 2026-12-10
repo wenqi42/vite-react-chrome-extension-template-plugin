@@ -13,7 +13,7 @@
 | Build artifacts | Manifest、页面、worker、content script、CSS/WAR 引用闭合 | `npm run verify:extension -- --dist <dist>` |
 | Template | 四个页面模块、`_locales`、ESLint/Prettier 四组合、CSS/Less/Sass 三种样式可生成和构建 | `npm run test:acceptance`；外部空目录验证 |
 | Chrome runtime | unpacked extension 可加载，页面/worker/content 无新增异常 | Chrome for Testing + CDP |
-| Documentation | README、skills、站点、API 类型和 feature 文档一致 | 文档审阅 |
+| Documentation | `README.md` 与 `README.zh-CN.md`、skills、站点、API 类型和 feature 文档一致 | 文档审阅 |
 
 ## 功能状态
 
@@ -40,7 +40,7 @@
 | DEV-06 | 扩展页面状态保留 HMR | 不支持 | 后续方向 |
 | DEV-07 | Firefox target | 不支持 | 后续方向 |
 | APP-01 | Network rewrite sidebar fixture | 现有 | 示例 39 项回归 + Chrome/CDP 30 项检查；真实 SIDE_PANEL、Fetch/XHR、header/body 改写、失败回退、URL 通配符、规则导入导出和脚本 console，见 [验收标准](spec/acceptance/network-rewrite.md) |
-| SITE-01 | Astro 技术库介绍站点 | 现有 | `site` workspace 的 Astro/Tailwind/PostCSS 构建、Motion 动画和 CRT-FX 首屏滤镜；见 [技术库介绍站点](features/case-18-library-site.md) |
+| SITE-01 | Astro 中英文文档站点 | 现有 | `site` workspace 的 Astro/Tailwind/PostCSS 构建、首页/功能/指南三页 × 中英双路由、语言切换、命令复制、自托管字体与 `motion` 动效；面向使用者，不含仓库验收命令；见 [技术库文档站点](features/case-18-library-site.md) |
 | QA-01 | 打包与生成项目自动验收 | 现有 | [验收标准](spec/acceptance/acceptance-pipeline.md)：36 工具/样式组合 × Vite 5/6/7、真实 Chrome、CI |
 | DX-01 | Extension doctor | 现有 | [验收标准](spec/acceptance/extension-doctor.md)：静态、权限来源、开发服务、Chrome、外部 bin |
 

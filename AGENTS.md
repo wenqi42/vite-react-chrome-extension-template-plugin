@@ -62,10 +62,10 @@ Report the exact commands, generated-project checks, browser version, runtime co
 
 ## Documentation rules
 
-- Public README and skills describe supported behavior and user-facing limits. Do not include temporary paths, agent names, internal debugging history or abandoned approaches.
+- Public README files and skills describe supported behavior and user-facing limits. Do not include temporary paths, agent names, internal debugging history or abandoned approaches.
 - Feature documents record the contract, usage, validation command and stable limitations. Do not treat a local evidence path or a single browser version as a permanent API guarantee.
-- Update Chinese and English README sections together.
-- When changing plugin behavior, update the relevant API types, tests, package `files`, README, skills and feature document.
+- Update `README.md` (English) and `README.zh-CN.md` (Chinese) together, including the language switch links at the top of both files.
+- When changing plugin behavior, update the relevant API types, tests, package `files`, README files, skills and feature document.
 - Do not publish npm packages, configure remote repositories, force-push or modify global npm links unless explicitly requested.
 - Preserve unrelated user changes and avoid lockfile edits unless dependency changes require them.
 - Before making implementation changes, read and follow

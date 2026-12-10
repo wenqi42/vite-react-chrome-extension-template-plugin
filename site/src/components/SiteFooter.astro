@@ -1,0 +1,45 @@
+---
+import type { Lang, Route } from '../content/types'
+import { href, repoBranch, repoDocs, repoUrl, ui } from '../i18n'
+
+interface Props {
+  lang: Lang
+  route: Route
+}
+
+const { lang, route } = Astro.props
+const t = ui[lang]
+---
+
+<footer class="site-footer">
+  <div class="site-footer-inner">
+    <div class="site-footer-about">
+      <p class="footer-brand">{t.brand}</p>
+      <p class="footer-note">{t.footerNote}</p>
+    </div>
+
+    <div class="site-footer-col">
+      <p class="footer-title">{t.docs}</p>
+      <ul>
+        {
+          repoDocs.map(doc => (
+            <li>
+              <a href={`${repoUrl}/blob/${repoBranch}/${doc.path}`} target="_blank" rel="noreferrer">
+                {doc.label}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+
+    <div class="site-footer-col">
+      <p class="footer-title">{t.langLabel}</p>
+      <ul>
+        <li><a href={href('zh', route)} hreflang="zh-CN">中文</a></li>
+        <li><a href={href('en', route)} hreflang="en">English</a></li>
+      </ul>
+    </div>
+  </div>
+  <p class="site-footer-meta">MIT · {t.builtWith}</p>
+</footer>

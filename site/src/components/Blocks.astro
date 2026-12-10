@@ -1,0 +1,88 @@
+---
+import type { Block, Lang } from '../content/types'
+import { ui } from '../i18n'
+import CodeBlock from './CodeBlock.astro'
+import CommandBlock from './CommandBlock.astro'
+import Inline from './Inline.astro'
+
+interface Props {
+  blocks: Block[]
+  lang: Lang
+}
+
+const { blocks, lang } = Astro.props
+const t = ui[lang]
+const isOff = (value: string) => /不支持|Not supported/.test(value)
+---
+
+{
+  blocks.map(block => {
+    if (block.kind === 'text') {
+      return (
+        <p class="doc-text">
+          <Inline text={block.text} />
+        </p>
+      )
+    }
+    if (block.kind === 'list') {
+      return (
+        <ul class="doc-list">
+          {block.items.map(item => (
+            <li>
+              <Inline text={item} />
+            </li>
+          ))}
+        </ul>
+      )
+    }
+    if (block.kind === 'code') return <CodeBlock code={block.code} filename={block.filename} />
+    if (block.kind === 'commands') {
+      return (
+        <CommandBlock
+          lines={block.lines}
+          label={block.label}
+          copyLabel={t.copy}
+          copiedLabel={t.copied}
+        />
+      )
+    }
+    if (block.kind === 'table') {
+      return (
+        <div class="table-wrap">
+          <table class="doc-table">
+            <thead>
+              <tr>
+                {block.head.map(cell => (
+                  <th scope="col">{cell}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {block.rows.map(row => (
+                <tr>
+                  {row.map((cell, index) => (
+                    <td class:list={[{ 'is-mono': block.monoCols?.includes(index) }]}>
+                      {block.statusCol === index ? (
+                        <span class:list={['chip', isOff(cell) ? 'chip-off' : 'chip-ready']}>
+                          {cell}
+                        </span>
+                      ) : (
+                        <Inline text={cell} />
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )
+    }
+    return (
+      <p class="doc-note">
+        <span class="doc-note-mark" aria-hidden="true">!</span>
+        <Inline text={block.text} />
+      </p>
+    )
+  })
+}

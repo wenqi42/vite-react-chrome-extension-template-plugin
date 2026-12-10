@@ -1,27 +1,34 @@
-# 技术库介绍站点
+# 技术库文档站点
 
 ## 能力
 
-仓库提供一个独立的 `site/` workspace，使用 Astro 生成插件技术库的静态介绍页。页面包含：
+仓库提供一个独立的 `site/` workspace，使用 Astro 输出静态文档站点。它是给使用者看的介绍文档：讲每项功能是什么、怎么用、需要注意什么，不搬运仓库里的验收命令和状态矩阵。
 
-- 首屏 CTA 与三张架构卡片，说明构建链、开发更新和诊断边界。
-- 模块列表：Manifest、页面入口、background、content script、动态注入脚本、content HMR 与 React Fast Refresh、权限推导、Doctor。
-- 能力矩阵：逐项列出状态（现有 / 不支持）和对应的配置或验收命令，与 `docs/acceptance-matrix.md` 保持一致。
-- 示例区：三个 workspace 示例的覆盖范围、构建命令和验证命令。
-- 启动区：CLI 命令、可选参数、生成项目结构和项目级验证命令。
-- Tailwind CSS 4 通过 PostCSS 处理，并与现有仓库保持独立。
-- Motion 入场动画和 CRT-FX canvas 滤镜，形成赛博朋克风格的可视化首屏。
-- 桌面和窄屏布局，导航通过页面锚点跳转。
+页面结构：
+
+- 首页 `/`：首屏标题与创建命令、构建管线示意（你写的 → 插件做的 → 浏览器拿到的）、「为什么用它」六条亮点、四步快速开始、12 项功能卡片，以及结尾的开始使用区。
+- 功能页 `/features/`：13 个小节，每节讲一项功能（解决什么问题、怎么写、注意事项），结尾列出目前还没有的能力。
+- 使用指南 `/guide/`：快速开始、安装与接入、CLI 参数、项目结构、插件配置项、开发时会发生什么、content script 原地更新、运行时注入脚本、权限、检查产物与常见现象。
+
+每个页面都有中英文两个静态路由（`/`、`/en/`，`/features/`、`/en/features/`，`/guide/`、`/en/guide/`），头部语言切换保持当前页面，`head` 中输出 `canonical` 与 `hreflang`。文案集中在 `site/src/content/`，组件只负责渲染。
+
+实现要点：
+
+- 视觉是高饱和的「电气蓝图」主题：钴蓝渐变 + 三团缓慢漂移的极光色块 + 网格底纹 + 跟随指针的聚光，玻璃面板带渐变描边。
+- Tailwind CSS 4 通过 PostCSS 处理，站点样式与扩展产物构建互相独立。
+- 字体通过 `@fontsource/*` 自托管（Chakra Petch、IBM Plex Sans、IBM Plex Mono），不依赖运行时网络请求。
+- 动效使用 `motion` + IntersectionObserver：滚动入场、命令打字、数字滚动、侧栏当前章节高亮、卡片与步骤的指针聚光；`prefers-reduced-motion` 下全部关闭。
+- 内容隐藏只发生在脚本运行之后；head 内联脚本带兜底，即使打包失败也不会让内容保持不可见。
 
 ## 使用
 
 ```bash
 npm run site:dev
-npm run site:build
 npm run site:check
+npm run site:build
 ```
 
-`site:build` 输出静态站点，适合部署到任意静态托管服务。CRT-FX 只在浏览器端创建 WebGL 画布；不支持 WebGL 的环境仍会显示页面文本和布局。
+`site:build` 输出静态站点，可部署到任意静态托管服务；路由使用目录式 URL（`/features/`、`/en/`）。
 
 ## 验收
 
@@ -30,9 +37,10 @@ npm run site:check
 npm run site:build
 ```
 
-浏览器验收需要确认首屏 CTA、三段架构卡片、模块列表、能力矩阵、示例卡片、启动命令区域、移动宽度下无横向溢出，并检查控制台没有脚本错误。
+浏览器验收需要确认：三个页面在中英文下都能渲染，语言切换保持当前页面，命令块可以复制并显示已复制状态，入场动效结束后没有残留隐藏元素，窄屏无横向溢出，控制台没有脚本错误，字体实际加载（`document.fonts`）。
 
 ## 边界
 
-- 站点只描述仓库当前支持的能力和真实命令，不承诺未实现项；状态变化时需要同步更新 `site/src/pages/index.astro`、`docs/acceptance-matrix.md` 和 README。
-- 站点是静态介绍页，不加载扩展产物，也不代表扩展运行时验收。
+- 站点只描述使用者需要的能力和真实用法，不列仓库内部的验收脚本；仓库状态仍以 `docs/acceptance-matrix.md` 为准。
+- 站点是静态文档页，不加载扩展产物，也不代表扩展运行时验收。
+- 动效是渐进增强：脚本未运行或用户关闭动效时，页面仍然完整可读。

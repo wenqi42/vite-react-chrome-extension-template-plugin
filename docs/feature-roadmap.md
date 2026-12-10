@@ -9,7 +9,7 @@
 | Vite plugin | Manifest V3、页面发现、background/content source entry、动态 content script、权限推导、WAR、Tailwind 和开发 reload |
 | CLI/template | React + TypeScript 模板、popup/options/sidepanel/devtools/background、`_locales` i18n、CSS/Less/Sass、可选 Tailwind/ESLint/Prettier |
 | AI guides | 插件接入、模板创建、构建验证和运行时验收指南 |
-| Site | Astro 技术库介绍站点，按能力矩阵展示能力与命令 |
+| Site | Astro 中英文双语文档站点：首页、能力页与使用指南，说明能力、用法、边界与验证命令 |
 
 ## 已支持能力
 

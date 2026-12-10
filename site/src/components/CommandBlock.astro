@@ -1,0 +1,33 @@
+---
+interface Props {
+  lines: string[]
+  label?: string
+  copyLabel: string
+  copiedLabel: string
+  typed?: boolean
+}
+
+const { lines, label = 'shell', copyLabel, copiedLabel, typed = false } = Astro.props
+---
+
+<div class="cmd" data-cmd>
+  <div class="cmd-head">
+    <span class="cmd-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span class="cmd-label">{label}</span>
+    <button class="cmd-copy" type="button" data-copy data-copied-label={copiedLabel}>
+      <span data-copy-label>{copyLabel}</span>
+    </button>
+  </div>
+  <div class="cmd-body">
+    {
+      lines.map(line => (
+        <div class="cmd-line" data-cmd-line>
+          <span class="cmd-prompt" aria-hidden="true">$</span>
+          <span class="cmd-text" data-typed={typed ? line : undefined}>
+            {line}
+          </span>
+        </div>
+      ))
+    }
+  </div>
+</div>

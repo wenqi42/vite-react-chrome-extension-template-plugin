@@ -1,0 +1,52 @@
+---
+import type { DocSection as DocSectionData, Lang } from '../content/types'
+import { ui } from '../i18n'
+import Blocks from './Blocks.astro'
+import CommandBlock from './CommandBlock.astro'
+import Inline from './Inline.astro'
+
+interface Props {
+  section: DocSectionData
+  lang: Lang
+  index: number
+}
+
+const { section, lang, index } = Astro.props
+const t = ui[lang]
+---
+
+<section id={section.id} class="doc-section" data-reveal data-delay={Math.min(index * 40, 240)}>
+  <div class="doc-section-head">
+    <span class="doc-code">{section.code}</span>
+    <h2>{section.title}</h2>
+  </div>
+  <p class="doc-summary">
+    <Inline text={section.summary} />
+  </p>
+
+  <Blocks blocks={section.blocks} lang={lang} />
+
+  {
+    section.limits && (
+      <div class="doc-box doc-box-limits">
+        <h3>{t.limits}</h3>
+        <ul class="doc-list">
+          {section.limits.map(item => (
+            <li>
+              <Inline text={item} />
+            </li>
+          ))}
+        </ul>
+      </div>
+    )
+  }
+
+  {
+    section.verify && (
+      <div class="doc-verify">
+        <h3>{t.verify}</h3>
+        <CommandBlock lines={section.verify} label="verify" copyLabel={t.copy} copiedLabel={t.copied} />
+      </div>
+    )
+  }
+</section>

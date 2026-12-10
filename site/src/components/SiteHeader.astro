@@ -1,0 +1,62 @@
+---
+import type { Lang, Route } from '../content/types'
+import { href, repoUrl, ui } from '../i18n'
+
+interface Props {
+  lang: Lang
+  route: Route
+}
+
+const { lang, route } = Astro.props
+const t = ui[lang]
+const links: { route: Route; label: string }[] = [
+  { route: 'home', label: t.nav.home },
+  { route: 'features', label: t.nav.features },
+  { route: 'guide', label: t.nav.guide },
+]
+---
+
+<header class="site-header">
+  <div class="site-header-inner">
+    <a class="brand" href={href(lang, 'home')}>
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-text">{t.brand}</span>
+      <span class="brand-note">{t.brandNote}</span>
+    </a>
+
+    <nav class="site-nav">
+      {
+        links.map((link, index) => (
+          <a
+            href={href(lang, link.route)}
+            class:list={['site-nav-link', { 'is-active': link.route === route }]}
+            aria-current={link.route === route ? 'page' : undefined}
+          >
+            <span class="site-nav-index">0{index + 1}</span>
+            <span>{link.label}</span>
+          </a>
+        ))
+      }
+    </nav>
+
+    <div class="site-tools">
+      <div class="lang" role="group" aria-label={t.langLabel}>
+        <a
+          href={href('zh', route)}
+          hreflang="zh-CN"
+          class:list={['lang-link', { 'is-active': lang === 'zh' }]}
+        >
+          {t.langs.zh}
+        </a>
+        <a
+          href={href('en', route)}
+          hreflang="en"
+          class:list={['lang-link', { 'is-active': lang === 'en' }]}
+        >
+          {t.langs.en}
+        </a>
+      </div>
+      <a class="site-repo" href={repoUrl} target="_blank" rel="noreferrer">GitHub ↗</a>
+    </div>
+  </div>
+</header>

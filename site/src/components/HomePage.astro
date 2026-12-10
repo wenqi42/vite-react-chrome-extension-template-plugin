@@ -1,0 +1,190 @@
+---
+import { home } from '../content/home'
+import type { Lang } from '../content/types'
+import { href, ui } from '../i18n'
+import BaseLayout from './BaseLayout.astro'
+import CommandBlock from './CommandBlock.astro'
+
+interface Props {
+  lang: Lang
+}
+
+const { lang } = Astro.props
+const c = home[lang]
+const t = ui[lang]
+const countable = (value: string) => /^\d+\+?$/.test(value)
+---
+
+<BaseLayout lang={lang} route="home" title={c.meta.title} description={c.meta.description}>
+  <section class="hero">
+    <div class="hero-copy">
+      <span class="eyebrow" data-reveal>{c.hero.eyebrow}</span>
+      <h1 class="hero-title" data-reveal data-delay="80">
+        {c.hero.title.map(line => <span class="hero-line">{line}</span>)}
+      </h1>
+      <p class="hero-sub" data-reveal data-delay="160">{c.hero.subtitle}</p>
+
+      <div class="hero-actions" data-reveal data-delay="240">
+        <a class="btn btn-primary" href={href(lang, c.hero.primary.route, c.hero.primary.hash)}>
+          {c.hero.primary.label}
+          <span aria-hidden="true">→</span>
+        </a>
+        <a class="btn" href={href(lang, c.hero.secondary.route, c.hero.secondary.hash)}>
+          {c.hero.secondary.label}
+        </a>
+      </div>
+
+      <div data-reveal data-delay="320">
+        <CommandBlock
+          lines={[c.hero.command]}
+          label="create"
+          copyLabel={t.copy}
+          copiedLabel={t.copied}
+          typed
+        />
+      </div>
+    </div>
+
+    <div class="hero-panel panel" data-reveal data-delay="180">
+      <p class="panel-title">{c.pipeline.title}</p>
+
+      <div class="pipeline">
+        <ul class="pipeline-col">
+          {
+            c.pipeline.inputs.map((item, index) => (
+              <li class="pipe-node" style={`--d:${index * 0.35}s`}>
+                <span class="pipeline-label">{item.label}</span>
+                <span class="pipeline-note">{item.note}</span>
+              </li>
+            ))
+          }
+        </ul>
+
+        <div class="pipe-link" aria-hidden="true"></div>
+
+        <div class="pipe-engine">
+          <span class="pipeline-engine-name">{c.pipeline.engine}</span>
+          <span class="pipeline-engine-note">{c.pipeline.engineNote}</span>
+        </div>
+
+        <div class="pipe-link" aria-hidden="true"></div>
+
+        <ul class="pipeline-col is-output">
+          {
+            c.pipeline.outputs.map((item, index) => (
+              <li class="pipe-node" style={`--d:${index * 0.35}s`}>
+                <span class="pipeline-label">{item.label}</span>
+                <span class="pipeline-note">{item.note}</span>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+
+      <dl class="facts">
+        {
+          c.hero.facts.map(fact => (
+            <div class="fact">
+              <dd data-count={countable(fact.value) ? fact.value : undefined}>{fact.value}</dd>
+              <dt>{fact.label}</dt>
+            </div>
+          ))
+        }
+      </dl>
+    </div>
+  </section>
+
+  <section class="block" id="why">
+    <header class="block-head" data-reveal>
+      <span class="block-code">{c.highlights.code}</span>
+      <h2>{c.highlights.title}</h2>
+      <p>{c.highlights.text}</p>
+    </header>
+
+    <ul class="highlights">
+      {
+        c.highlights.items.map((item, index) => (
+          <li class="highlight" data-reveal data-delay={(index % 3) * 80}>
+            <span class="highlight-index">{String(index + 1).padStart(2, '0')}</span>
+            <h3>{item.title}</h3>
+            <p>{item.text}</p>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+
+  <section class="block" id="quick-start">
+    <header class="block-head" data-reveal>
+      <span class="block-code">{c.quickStart.code}</span>
+      <h2>{c.quickStart.title}</h2>
+      <p>{c.quickStart.text}</p>
+    </header>
+
+    <ol class="steps">
+      {
+        c.quickStart.steps.map((step, index) => (
+          <li class="step" data-reveal data-delay={index * 90}>
+            <span class="step-index">0{index + 1}</span>
+            <h3>{step.title}</h3>
+            <p>{step.text}</p>
+            <CommandBlock lines={step.commands} label="shell" copyLabel={t.copy} copiedLabel={t.copied} />
+          </li>
+        ))
+      }
+    </ol>
+  </section>
+
+  <section class="block" id="features">
+    <header class="block-head" data-reveal>
+      <span class="block-code">{c.featureGrid.code}</span>
+      <h2>{c.featureGrid.title}</h2>
+      <p>{c.featureGrid.text}</p>
+    </header>
+
+    <ul class="cards">
+      {
+        c.featureGrid.items.map((item, index) => (
+          <li class="card" data-reveal data-delay={(index % 3) * 80}>
+            <a href={href(lang, 'features', item.id)}>
+              <span class="card-index">{String(index + 1).padStart(2, '0')}</span>
+              <h3>{item.title}</h3>
+              <p>{item.text}</p>
+              <span class="card-more">
+                {t.more} <span aria-hidden="true">→</span>
+              </span>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+
+  <section class="block" id="start">
+    <div class="cta panel" data-reveal>
+      <div class="cta-copy">
+        <span class="block-code">{c.cta.code}</span>
+        <h2>{c.cta.title}</h2>
+        <p>{c.cta.text}</p>
+        <div class="cta-actions">
+          <a class="btn btn-primary" href={href(lang, c.cta.primary.route, c.cta.primary.hash)}>
+            {c.cta.primary.label}
+            <span aria-hidden="true">→</span>
+          </a>
+          <a class="btn" href={href(lang, c.cta.secondary.route, c.cta.secondary.hash)}>
+            {c.cta.secondary.label}
+          </a>
+        </div>
+      </div>
+
+      <div class="cta-command">
+        <CommandBlock
+          lines={[c.cta.command]}
+          label="create"
+          copyLabel={t.copy}
+          copiedLabel={t.copied}
+        />
+      </div>
+    </div>
+  </section>
+</BaseLayout>
