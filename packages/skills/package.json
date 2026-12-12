@@ -3,6 +3,9 @@
   "version": "0.0.2",
   "description": "Skills for @vite-react-chrome-extension. How to use @vite-react-chrome-extension by skills.",
   "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },  
   "scripts": {},
   "author": {
     "name": "@wenqi42"
