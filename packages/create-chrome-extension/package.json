@@ -1,10 +1,21 @@
 {
-  "name": "create-vite-react-chrome-extension",
-  "version": "0.0.1",
+  "name": "@vite-react-chrome-extension/template",
+  "version": "0.0.2",
   "description": "Create a React Chrome extension powered by Vite.",
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "bin": {
-    "create-vite-react-chrome-extension": "./dist/bin/create.js"
+    "@vite-react-chrome-extension/template": "./dist/bin/create.js"
+  },
+  "author": {
+    "name": "@wenqi42"
+  },
+  "repository": {
+    "type": "git",
+    "directory": "packages/create-chrome-extension",
+    "url": "https://github.com/wenqi42/vite-react-chrome-extension-template-plugin.git"
   },
   "files": [
     "dist/bin",

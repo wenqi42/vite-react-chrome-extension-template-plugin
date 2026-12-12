@@ -10,10 +10,10 @@ const templateDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 
 async function main() {
   if (command === '--help' || command === '-h') {
-    console.log('Usage: create-vite-react-chrome-extension create [directory] [--eslint|--no-eslint] [--prettier|--no-prettier] [--tailwind|--no-tailwind] [--css|--less|--sass]')
+    console.log('Usage: @vite-react-chrome-extension/template create [directory] [--eslint|--no-eslint] [--prettier|--no-prettier] [--tailwind|--no-tailwind] [--css|--less|--sass]')
     return
   }
-  if (command !== 'create') throw new Error('Usage: create-vite-react-chrome-extension create [directory]')
+  if (command !== 'create') throw new Error('Usage: @vite-react-chrome-extension/template create [directory]')
   const flags = new Set(args.filter(arg => arg.startsWith('--')))
   const allowed = ['--eslint', '--no-eslint', '--prettier', '--no-prettier', '--tailwind', '--no-tailwind', '--css', '--less', '--sass']
   for (const flag of flags) {

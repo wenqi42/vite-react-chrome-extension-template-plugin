@@ -1,6 +1,6 @@
 # 示例
 
-三个示例都是仓库 workspace，用于验证插件行为并在真实 Chrome 中验收。它们不发布到 npm，也不是生成项目的模板；新项目请使用 `create-vite-react-chrome-extension`。
+三个示例都是仓库 workspace，用于验证插件行为并在真实 Chrome 中验收。它们不发布到 npm，也不是生成项目的模板；新项目请使用 `@vite-react-chrome-extension/template`。
 
 | 示例 | 覆盖能力 | 构建 | 验收 |
 | --- | --- | --- | --- |
@@ -10,7 +10,7 @@
 
 ## 运行
 
-在仓库根目录执行 `npm install` 后构建全部示例：
+在仓库根目录执行 `pnpm install` 后构建全部示例：
 
 ```bash
 npm run build:example

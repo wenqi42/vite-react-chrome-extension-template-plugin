@@ -10,7 +10,7 @@ Use the CLI package for new projects. Confirm the destination, style format and 
 ## Published package
 
 ```bash
-npx create-vite-react-chrome-extension create my-extension --eslint --prettier --css
+npx @vite-react-chrome-extension/template create my-extension --eslint --prettier --css
 cd my-extension
 npm install
 npm run typecheck
@@ -33,21 +33,21 @@ Without flags, the CLI asks for the optional tools, Tailwind CSS and the stylesh
 From the repository root:
 
 ```bash
-npm install
-npm run build
-npm link --workspace create-vite-react-chrome-extension --workspace @vite-react-chrome-extension/plugin
+pnpm install
+pnpm run build
+pnpm --filter @vite-react-chrome-extension/template pack --out .cache/template.tgz
+pnpm --filter @vite-react-chrome-extension/plugin pack --out .cache/plugin.tgz
 ```
 
 In a separate empty directory:
 
 ```bash
-create-vite-react-chrome-extension create my-extension --eslint --no-prettier
+pnpm dlx <repo>/.cache/template.tgz create my-extension --eslint --no-prettier --tailwind --css
 cd my-extension
-npm link @vite-react-chrome-extension/plugin --save
-npm install
+npm install --save-exact <repo>/.cache/plugin.tgz
 ```
 
-Use a local file dependency instead of publishing when global linking is unsuitable. Do not commit machine-specific paths.
+Replace `<repo>` with the repository's absolute path. Use the packed tarballs instead of publishing for local verification, and do not commit machine-specific paths.
 
 ## Generated project
 

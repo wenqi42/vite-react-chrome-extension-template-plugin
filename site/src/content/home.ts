@@ -14,7 +14,7 @@ export const home: Record<Lang, HomeContent> = {
         '页面、background、content script 按约定放进项目，Manifest、权限和可访问资源由插件生成。改完代码，扩展自己更新。',
       primary: { label: '快速开始', route: 'guide', hash: 'quick-start' },
       secondary: { label: '看看功能', route: 'features' },
-      command: 'npx create-vite-react-chrome-extension create my-extension --eslint --prettier',
+      command: 'npx @vite-react-chrome-extension/template create my-extension --eslint --prettier',
       facts: [
         { value: 'MV3', label: 'Manifest 版本' },
         { value: '5 / 6 / 7', label: '支持的 Vite' },
@@ -78,7 +78,7 @@ export const home: Record<Lang, HomeContent> = {
         {
           title: '创建项目',
           text: 'CLI 会逐项询问可选工具；脚本里跑就把选择都写成参数。',
-          commands: ['npx create-vite-react-chrome-extension create my-extension --eslint --prettier'],
+          commands: ['npx @vite-react-chrome-extension/template create my-extension --eslint --prettier'],
         },
         {
           title: '安装依赖',
@@ -168,7 +168,7 @@ export const home: Record<Lang, HomeContent> = {
       code: '04',
       title: '开始使用',
       text: '一条命令生成项目，或者把插件接进现有的 Vite 项目。',
-      command: 'npx create-vite-react-chrome-extension create my-extension --eslint --prettier',
+      command: 'npx @vite-react-chrome-extension/template create my-extension --eslint --prettier',
       primary: { label: '快速开始', route: 'guide', hash: 'quick-start' },
       secondary: { label: '看看功能', route: 'features' },
     },
@@ -186,7 +186,7 @@ export const home: Record<Lang, HomeContent> = {
         'Put pages, the background worker and content scripts where the convention says, and let the plugin generate the Manifest, permissions and web-accessible resources. Save a file and the extension updates itself.',
       primary: { label: 'Quick start', route: 'guide', hash: 'quick-start' },
       secondary: { label: 'See the features', route: 'features' },
-      command: 'npx create-vite-react-chrome-extension create my-extension --eslint --prettier',
+      command: 'npx @vite-react-chrome-extension/template create my-extension --eslint --prettier',
       facts: [
         { value: 'MV3', label: 'Manifest version' },
         { value: '5 / 6 / 7', label: 'Vite versions' },
@@ -250,7 +250,7 @@ export const home: Record<Lang, HomeContent> = {
         {
           title: 'Create the project',
           text: 'The CLI asks for each optional tool; pass every choice as a flag in scripts.',
-          commands: ['npx create-vite-react-chrome-extension create my-extension --eslint --prettier'],
+          commands: ['npx @vite-react-chrome-extension/template create my-extension --eslint --prettier'],
         },
         {
           title: 'Install dependencies',
@@ -340,7 +340,7 @@ export const home: Record<Lang, HomeContent> = {
       code: '04',
       title: 'Get started',
       text: 'Generate a project with one command, or add the plugin to an existing Vite project.',
-      command: 'npx create-vite-react-chrome-extension create my-extension --eslint --prettier',
+      command: 'npx @vite-react-chrome-extension/template create my-extension --eslint --prettier',
       primary: { label: 'Quick start', route: 'guide', hash: 'quick-start' },
       secondary: { label: 'See the features', route: 'features' },
     },

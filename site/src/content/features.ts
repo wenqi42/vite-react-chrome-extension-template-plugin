@@ -331,7 +331,7 @@ export const features: Record<Lang, DocsContent> = {
           {
             kind: 'commands',
             label: '创建项目',
-            lines: ['npx create-vite-react-chrome-extension create my-extension --eslint --prettier --tailwind --css'],
+            lines: ['npx @vite-react-chrome-extension/template create my-extension --eslint --prettier --tailwind --css'],
           },
           {
             kind: 'list',
@@ -607,7 +607,7 @@ export const features: Record<Lang, DocsContent> = {
           {
             kind: 'commands',
             label: 'Create a project',
-            lines: ['npx create-vite-react-chrome-extension create my-extension --eslint --prettier --tailwind --css'],
+            lines: ['npx @vite-react-chrome-extension/template create my-extension --eslint --prettier --tailwind --css'],
           },
           {
             kind: 'list',

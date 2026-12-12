@@ -5,14 +5,14 @@
 在仓库根目录安装依赖后执行：
 
 ```bash
-npm run lint
-npm run lint:fix
-npm run test:lint
+pnpm run lint
+pnpm run lint:fix
+pnpm run test:lint
 ```
 
 `lint` 检查源码，存在错误或警告时以非零状态退出。`lint:fix` 应用 ESLint 可自动修复的规则。ESLint 9 工具链要求 Node.js 18.18 或更高版本。
 
-依赖继续通过 `npm install` 或 `npm ci` 安装，使用现有 npm workspaces 与 `package-lock.json`。也可使用 `pnpm run lint` 等脚本命令；根 `pnpm-workspace.yaml` 仅设置 `verifyDepsBeforeRun: false`，防止 pnpm 11 在运行脚本前自动重新安装依赖，不声明新的 workspace 或 pnpm lockfile。
+依赖通过 pnpm 安装，使用 `pnpm-workspace.yaml` 与 `pnpm-lock.yaml`。根配置设置 `verifyDepsBeforeRun: false`，防止 pnpm 在运行脚本前自动重新安装依赖。
 
 ## 检查范围
 

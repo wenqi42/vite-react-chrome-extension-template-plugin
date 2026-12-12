@@ -4,7 +4,7 @@
 
 ## 生成的项目
 
-`create-vite-react-chrome-extension` 生成的 React + TypeScript 项目包含：
+`@vite-react-chrome-extension/template` 生成的 React + TypeScript 项目包含：
 
 - `modules/popup`、`modules/options`、`modules/sidepanel`、`modules/devtools`：每个模块自带 `index.html`、`index.tsx` 和 `<模块名>.css`。
 - `modules/background/background.ts`：独立 background 入口。
@@ -38,7 +38,7 @@ const text = (key: string, fallback: string) =>
 ## 验证
 
 ```bash
-npm test --workspace create-vite-react-chrome-extension
+npm test --workspace @vite-react-chrome-extension/template
 npm run test:acceptance -- --case <id> --chrome /path/to/chrome-for-testing
 ```
 

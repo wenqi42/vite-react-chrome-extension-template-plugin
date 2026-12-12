@@ -1,0 +1,16 @@
+{
+  "name": "@vite-react-chrome-extension/skills",
+  "version": "0.0.2",
+  "description": "Skills for @vite-react-chrome-extension. How to use @vite-react-chrome-extension by skills.",
+  "type": "module",
+  "scripts": {},
+  "author": {
+    "name": "@wenqi42"
+  },
+  "repository": {
+    "type": "git",
+    "directory": "packages/skills",
+    "url": "https://github.com/wenqi42/vite-react-chrome-extension-template-plugin.git"
+  },  
+  "license": "MIT"
+}

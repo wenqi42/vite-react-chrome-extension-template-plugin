@@ -109,7 +109,7 @@ export const guide: Record<Lang, DocsContent> = {
             kind: 'commands',
             label: '创建并运行',
             lines: [
-              'npx create-vite-react-chrome-extension create my-extension --eslint --prettier',
+              'npx @vite-react-chrome-extension/template create my-extension --eslint --prettier',
               'cd my-extension',
               'npm install',
               'npm run dev',
@@ -133,7 +133,7 @@ export const guide: Record<Lang, DocsContent> = {
         summary: '生成新项目，或者把插件接进已有的 Vite 项目。',
         blocks: [
           { kind: 'text', text: '生成新项目：' },
-          { kind: 'commands', lines: ['npx create-vite-react-chrome-extension create my-extension --eslint --prettier'] },
+          { kind: 'commands', lines: ['npx @vite-react-chrome-extension/template create my-extension --eslint --prettier'] },
           { kind: 'text', text: '接进已有的 Vite 项目：' },
           { kind: 'code', filename: 'vite.config.ts', code: existingProject },
         ],
@@ -359,7 +359,7 @@ export const guide: Record<Lang, DocsContent> = {
             kind: 'commands',
             label: 'Create and run',
             lines: [
-              'npx create-vite-react-chrome-extension create my-extension --eslint --prettier',
+              'npx @vite-react-chrome-extension/template create my-extension --eslint --prettier',
               'cd my-extension',
               'npm install',
               'npm run dev',
@@ -383,7 +383,7 @@ export const guide: Record<Lang, DocsContent> = {
         summary: 'Generate a new project, or add the plugin to an existing Vite project.',
         blocks: [
           { kind: 'text', text: 'Generate a new project:' },
-          { kind: 'commands', lines: ['npx create-vite-react-chrome-extension create my-extension --eslint --prettier'] },
+          { kind: 'commands', lines: ['npx @vite-react-chrome-extension/template create my-extension --eslint --prettier'] },
           { kind: 'text', text: 'Add it to an existing Vite project:' },
           { kind: 'code', filename: 'vite.config.ts', code: existingProject },
           { kind: 'text', text: 'Before the plugin is published to npm, verify it locally with a link:' },
@@ -393,14 +393,14 @@ export const guide: Record<Lang, DocsContent> = {
             lines: [
               'npm install',
               'npm run build',
-              'npm link --workspace create-vite-react-chrome-extension --workspace @vite-react-chrome-extension/plugin',
+              'npm link --workspace @vite-react-chrome-extension/template --workspace @vite-react-chrome-extension/plugin',
             ],
           },
           {
             kind: 'commands',
             label: 'In another empty directory',
             lines: [
-              'create-vite-react-chrome-extension create my-extension --eslint --prettier',
+              '@vite-react-chrome-extension/template create my-extension --eslint --prettier',
               'cd my-extension',
               'npm link @vite-react-chrome-extension/plugin --save',
               'npm install',

@@ -163,7 +163,7 @@ async function main() {
     await fs.mkdir(tools)
     await fs.writeFile(path.join(tools, 'package.json'), JSON.stringify({ private: true }))
     await stage(report, 'install-cli', npm, ['install', '--save-exact', report.cli.filename], tools)
-    const cli = path.join(tools, 'node_modules/create-vite-react-chrome-extension/dist/bin/create.js')
+    const cli = path.join(tools, 'node_modules/@vite-react-chrome-extension/template/dist/bin/create.js')
     const { verifyExtensionInChrome } = await import('./acceptance-browser.mjs')
     for (const item of options.selected) {
       assertRunning()

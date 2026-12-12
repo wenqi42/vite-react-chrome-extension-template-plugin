@@ -5,7 +5,7 @@
 一个面向 Chrome Manifest V3 的 Vite 工具集，包含：
 
 - `@vite-react-chrome-extension/plugin`：生成 Manifest、编译页面/background/content script，并提供开发自动 reload、content script 原地 HMR、内置 React Fast Refresh 和动态 content script 构建。
-- `create-vite-react-chrome-extension`：创建 React + TypeScript 扩展模板。
+- `@vite-react-chrome-extension/template`：创建 React + TypeScript 扩展模板。
 - `packages/skills/`：面向 AI 助手的插件接入与模板创建指南。
 - `examples/basic-extension`：React 示例。
 - `examples/vanilla-extension`：不依赖 React 的原生 DOM 示例。
@@ -51,7 +51,7 @@ npm run site:build
 ## 快速开始
 
 ```bash
-npx create-vite-react-chrome-extension create my-extension --eslint --prettier
+npx @vite-react-chrome-extension/template create my-extension --eslint --prettier
 cd my-extension
 npm install
 npm run dev
@@ -65,22 +65,25 @@ npm run build
 
 ## 尚未发布时的本地使用
 
+构建 workspace 并打包两个包：
+
 ```bash
-npm install
-npm run build
-npm link --workspace create-vite-react-chrome-extension --workspace @vite-react-chrome-extension/plugin
+pnpm install
+pnpm run build
+pnpm --filter @vite-react-chrome-extension/template pack --out .cache/template.tgz
+pnpm --filter @vite-react-chrome-extension/plugin pack --out .cache/plugin.tgz
 ```
 
-在仓库外的空目录中创建项目，并在安装依赖前链接本地插件：
+在仓库外的空目录中使用打包后的 CLI 创建项目，然后安装本地插件 tarball：
 
 ```bash
-create-vite-react-chrome-extension create my-extension --eslint --prettier
+pnpm dlx <repo>/.cache/template.tgz create my-extension --eslint --prettier
 cd my-extension
-npm link @vite-react-chrome-extension/plugin --save
-npm install
+npm install --save-exact <repo>/.cache/plugin.tgz
+npm run build
 ```
 
-`npm link` 只用于本地验证，不要把机器路径提交到模板或发布配置。
+`<repo>` 是本仓库的绝对路径。打包产物只用于本地验证；不要把机器相关路径提交到模板或发布配置。
 
 ## 创建模板
 
@@ -295,7 +298,7 @@ npm run lint:fix   # 应用可自动修复的规则
 npm run test:lint  # 验证问题检出、源码范围和忽略规则
 ```
 
-也可使用 `pnpm run lint` 执行同一检查。依赖仍通过 npm 安装；pnpm 的运行兼容配置禁用了脚本执行前自动安装依赖。仓库自身的检查与 CLI 生成项目的可选 `--eslint` 配置独立。
+`pnpm run lint` 执行同一检查。依赖由 pnpm 和 `pnpm-lock.yaml` 管理，CI 使用 `pnpm install --frozen-lockfile` 安装。仓库自身的检查与 CLI 生成项目的可选 `--eslint` 配置独立。
 
 真实扩展运行验证：
 

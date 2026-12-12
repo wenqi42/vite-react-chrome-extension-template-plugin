@@ -220,8 +220,9 @@ describe('Extension Doctor public contract', () => {
     const serialized = JSON.stringify(report.checks)
     expect(serialized).toContain('8')
     expect(serialized).toMatch(/building/i)
-    expect(serialized).toContain(item.dist)
-    expect(serialized).toContain(devUrl)
+    const messages = report.checks.map(({ message }) => message).join('\n')
+    expect(messages).toContain(item.dist)
+    expect(messages).toContain(devUrl)
   })
 
   it('requires an extension id for requested CDP diagnostics', async () => {

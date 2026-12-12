@@ -12,7 +12,7 @@
   },
   "devDependencies": {
     "@types/chrome": "^0.0.270",
-    "@vite-react-chrome-extension/plugin": "file:../../packages/vite-plugin-chrome-extension",
+    "@vite-react-chrome-extension/plugin": "workspace:*",
     "typescript": "^5.6.2",
     "vite": "^5.4.8"
   }

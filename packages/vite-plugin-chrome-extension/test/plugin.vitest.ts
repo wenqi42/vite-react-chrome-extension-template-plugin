@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveConfig } from 'vite'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import type { EmittedFile, PluginContext, TransformPluginContext } from 'rollup'
 import type { Plugin, ResolvedConfig } from 'vite'
@@ -27,6 +28,10 @@ import chromeExtension, {
 function hook<T extends (...args: any[]) => any>(value: T | { handler: T } | undefined): T {
   if (!value) throw new Error('Expected Vite plugin hook to be defined')
   return typeof value === 'function' ? value : value.handler
+}
+
+function tempDir(prefix: string) {
+  return fs.mkdtempSync(path.join(os.tmpdir(), `${prefix}-`))
 }
 
 async function setup(plugin: Plugin, config: Partial<ResolvedConfig> = {}) {
@@ -193,7 +198,7 @@ describe('pure helpers', () => {
   })
 
   it('discovers pages from a page root and handles missing roots', () => {
-    const root = `/tmp/vite-plugin-vitest-${Date.now()}`
+    const root = tempDir('vite-plugin-vitest')
     fs.mkdirSync(path.join(root, 'views', 'popup'), { recursive: true })
     fs.mkdirSync(path.join(root, 'views', 'options'), { recursive: true })
     fs.writeFileSync(path.join(root, 'views', 'popup', 'index.html'), '')
@@ -446,8 +451,8 @@ describe('pure helpers', () => {
       ...manifest,
       content_scripts: [{ ...manifest.content_scripts[0], js: ['src/content.ts'] }],
     })).toEqual([
-      { scriptIndex: 0, field: 'js', source: 'src/content.ts', absolute: '/workspace/src/content.ts' },
-      { scriptIndex: 0, field: 'css', source: 'assets/content.css', absolute: '/workspace/assets/content.css' },
+      { scriptIndex: 0, field: 'js', source: 'src/content.ts', absolute: path.resolve('/workspace', 'src/content.ts') },
+      { scriptIndex: 0, field: 'css', source: 'assets/content.css', absolute: path.resolve('/workspace', 'assets/content.css') },
     ])
     const generated = generatedWebAccessibleResources(manifest, '/workspace', bundle)
     expect(generated).toEqual([{
@@ -477,7 +482,7 @@ describe('pure helpers', () => {
 
 describe('plugin hooks', () => {
   it('emits a standalone content chunk and generated WAR in the manifest', async () => {
-    const root = `/tmp/vite-plugin-content-${Date.now()}`
+    const root = tempDir('vite-plugin-content')
     fs.mkdirSync(path.join(root, 'src'), { recursive: true })
     fs.writeFileSync(path.join(root, 'src', 'content.ts'), 'console.log("content")')
     fs.writeFileSync(path.join(root, 'src', 'content.css'), 'body { color: red }')
@@ -621,7 +626,7 @@ describe('plugin hooks', () => {
   })
 
   it('discovers pages, merges user Rollup input/output, and updates resolved input', async () => {
-    const root = `/tmp/vite-plugin-config-${Date.now()}`
+    const root = tempDir('vite-plugin-config')
     fs.mkdirSync(path.join(root, 'modules', 'popup'), { recursive: true })
     fs.writeFileSync(path.join(root, 'modules', 'popup', 'index.html'), '')
     const plugin = chromeExtension()
@@ -643,7 +648,7 @@ describe('plugin hooks', () => {
   })
 
   it('adds manifest source entries to Vite input and preserves string input', async () => {
-    const root = `/tmp/vite-plugin-manifest-${Date.now()}`
+    const root = tempDir('vite-plugin-manifest')
     fs.mkdirSync(path.join(root, 'src'), { recursive: true })
     fs.writeFileSync(path.join(root, 'src', 'background.ts'), 'export default 1')
     const plugin = chromeExtension({
@@ -673,7 +678,7 @@ describe('plugin hooks', () => {
   })
 
   it('adds defineBackground source entries and gives them stable output names', async () => {
-    const root = `/tmp/vite-plugin-background-helper-${Date.now()}`
+    const root = tempDir('vite-plugin-background-helper')
     fs.mkdirSync(path.join(root, 'src'), { recursive: true })
     fs.writeFileSync(
       path.join(root, 'src', 'background.ts'),
@@ -905,7 +910,7 @@ describe('plugin hooks', () => {
       { field: 'manifest.content_scripts[0].js[0]', value: 'content.js' },
       { field: 'manifest.web_accessible_resources[0].resources[0]', value: 'assets/logo.png' },
     ]))
-    const root = `/tmp/vite-plugin-diagnostics-${Date.now()}`
+    const root = tempDir('vite-plugin-diagnostics')
     fs.mkdirSync(path.join(root, 'public', 'icons'), { recursive: true })
     fs.writeFileSync(path.join(root, 'public', 'icons', 'icon.png'), '')
     const diagnostics = diagnoseManifestReferences(manifest, root, path.join(root, 'dist'), {
@@ -920,7 +925,7 @@ describe('plugin hooks', () => {
   })
 
   it('diagnoses warnings, wildcards, filesystem references, and duplicate lists', () => {
-    const root = `/tmp/vite-plugin-diagnostic-paths-${Date.now()}`
+    const root = tempDir('vite-plugin-diagnostic-paths')
     fs.mkdirSync(path.join(root, 'src'), { recursive: true })
     fs.mkdirSync(path.join(root, 'public'), { recursive: true })
     fs.mkdirSync(path.join(root, 'dist'), { recursive: true })
@@ -977,7 +982,7 @@ describe('plugin hooks', () => {
   })
 
   it('uses the configured public directory and honors publicDir false', () => {
-    const root = fs.mkdtempSync('/tmp/extension-public-reference-')
+    const root = tempDir('extension-public-reference')
     const publicDir = path.join(root, 'static')
     fs.mkdirSync(publicDir)
     fs.writeFileSync(path.join(publicDir, 'worker.js'), '')

@@ -5,7 +5,7 @@
 A Vite toolkit for Chrome Manifest V3 extensions:
 
 - `@vite-react-chrome-extension/plugin`: generates the Manifest, compiles pages, the background worker and content scripts, and provides development auto reload, in-place content-script HMR, built-in React Fast Refresh and dynamic content-script builds.
-- `create-vite-react-chrome-extension`: creates a React + TypeScript extension project.
+- `@vite-react-chrome-extension/template`: creates a React + TypeScript extension project.
 - `packages/skills/`: AI assistant guides for plugin integration and project creation.
 - `examples/basic-extension`: React example.
 - `examples/vanilla-extension`: framework-free DOM example.
@@ -51,7 +51,7 @@ Astro outputs static HTML written for users: a home page (highlights, quick star
 ## Quick start
 
 ```bash
-npx create-vite-react-chrome-extension create my-extension --eslint --prettier
+npx @vite-react-chrome-extension/template create my-extension --eslint --prettier
 cd my-extension
 npm install
 npm run dev
@@ -65,22 +65,25 @@ npm run build
 
 ## Local use before publishing
 
+Build the workspace and pack both packages:
+
 ```bash
-npm install
-npm run build
-npm link --workspace create-vite-react-chrome-extension --workspace @vite-react-chrome-extension/plugin
+pnpm install
+pnpm run build
+pnpm --filter @vite-react-chrome-extension/template pack --out .cache/template.tgz
+pnpm --filter @vite-react-chrome-extension/plugin pack --out .cache/plugin.tgz
 ```
 
-Create a project in an empty directory outside the repository and link the local plugin before installing:
+Create a project in an empty directory outside the repository from the packed CLI, then install the local plugin tarball:
 
 ```bash
-create-vite-react-chrome-extension create my-extension --eslint --prettier
+pnpm dlx <repo>/.cache/template.tgz create my-extension --eslint --prettier
 cd my-extension
-npm link @vite-react-chrome-extension/plugin --save
-npm install
+npm install --save-exact <repo>/.cache/plugin.tgz
+npm run build
 ```
 
-`npm link` is for local verification only; never commit machine-specific paths into the template or publish configuration.
+Replace `<repo>` with the absolute path to this repository. Packed tarballs are for local verification only; never commit machine-specific paths into the template or publish configuration.
 
 ## Template
 
@@ -295,7 +298,7 @@ npm run lint:fix   # apply automatic fixes
 npm run test:lint  # verify issue detection, source scope and ignore rules
 ```
 
-`pnpm run lint` runs the same check. Dependencies are still installed with npm; the pnpm compatibility setting disables automatic dependency installation before running scripts. Repository lint is independent of a generated project's optional `--eslint` setup.
+`pnpm run lint` runs the same check. Dependencies are managed by pnpm with `pnpm-lock.yaml`; CI installs them with `pnpm install --frozen-lockfile`. Repository lint is independent of a generated project's optional `--eslint` setup.
 
 Real extension runtime validation:
 
