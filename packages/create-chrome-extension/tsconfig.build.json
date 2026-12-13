@@ -4,6 +4,7 @@
     "outDir": "dist",
     "rootDir": ".",
     "noEmit": false,
+    "sourceMap": false,
     "declaration": false
   },
   "include": ["bin/**/*.ts", "build.ts"]

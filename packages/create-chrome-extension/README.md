@@ -1,0 +1,187 @@
+# @vite-react-chrome-extension/template
+
+Create a React + TypeScript Chrome Manifest V3 extension powered by Vite.
+
+[English](#english) · [简体中文](#简体中文)
+
+## English
+
+### Quick start
+
+```bash
+npx @vite-react-chrome-extension/template create my-extension --eslint --prettier
+cd my-extension
+npm install
+npm run dev
+```
+
+Wait for the first successful build, enable Developer mode in `chrome://extensions` and load the generated `dist` directory. For production output:
+
+```bash
+npm run build
+```
+
+Node.js 18 or newer is required.
+
+### CLI usage
+
+```text
+npx @vite-react-chrome-extension/template create [directory]
+
+--eslint | --no-eslint
+--prettier | --no-prettier
+--tailwind | --no-tailwind
+--css | --less | --sass
+```
+
+Every option is independent. Without flags the CLI asks for the optional tools, Tailwind CSS and the stylesheet format; unattended runs should pass every choice explicitly. `npx @vite-react-chrome-extension/template --help` prints the usage line.
+
+The CLI accepts one optional project directory; when it is omitted, the CLI prompts for a project name. The target must be new or empty, and the directory name must be a lowercase npm package name (letters, numbers, dots, hyphens or underscores). It rejects non-empty targets, invalid names, unknown options and conflicting choices before writing the project. Non-empty directories are never overwritten.
+
+### Generated project
+
+```text
+my-extension/
+├── modules/
+│   ├── popup/              # index.html, index.tsx and stylesheet
+│   ├── options/
+│   ├── sidepanel/
+│   ├── devtools/
+│   └── background/         # background.ts service worker
+├── public/_locales/
+│   ├── en/messages.json
+│   └── zh_CN/messages.json
+├── vite.config.ts
+├── tsconfig.json
+└── package.json
+```
+
+The project includes:
+
+- Four self-contained page modules, each with its own `index.html`, `index.tsx` and stylesheet.
+- A background service worker at `modules/background/background.ts`.
+- English and Chinese `_locales` catalogs. The Manifest uses `default_locale: 'en'` with `__MSG_extName__` / `__MSG_extDescription__`, and the CLI writes the chosen project name into both catalogs.
+- `@types/chrome` and TypeScript checks.
+- The plugin with automatic page discovery, Manifest generation and development reload.
+- Tailwind CSS 4 by default. `--no-tailwind` removes `tailwindcss` and `@tailwindcss/postcss`, sets `tailwind: false` in `vite.config.ts` and ships a plain stylesheet.
+- ESLint and Prettier only when requested. The stylesheet flag (`--css`, `--less` or `--sass`) applies to all four page modules.
+
+### Scripts
+
+```bash
+npm run dev          # build-backed development server with extension reload
+npm run build        # tsc --noEmit && vite build
+npm run typecheck    # tsc --noEmit
+npm run preview      # ordinary Vite preview
+npm run lint         # when ESLint was selected
+npm run lint:fix     # when ESLint was selected
+npm run format       # when Prettier was selected
+npm run format:check # when Prettier was selected
+```
+
+`npm run dev` builds the extension into `dist`, publishes only successful builds and reloads the extension after changes. Page-only edits refresh extension pages; background, content-script, Manifest or shared dependency edits reload the extension and close existing extension pages. Failed builds keep the last successful output. See the [plugin documentation](https://github.com/wenqi42/vite-react-chrome-extension-template-plugin/tree/master/packages/vite-plugin-chrome-extension#readme) for content-script HMR and other development details.
+
+### Next steps
+
+- Edit `modules/<page>/index.tsx` for extension pages and `modules/background/background.ts` for the worker.
+- Add content scripts through the plugin `contentScripts` option or the Manifest.
+- Delete a page module directory to remove its entry from the Manifest.
+- Change page copy in `public/_locales/<locale>/messages.json`.
+
+### Links
+
+- [Plugin package](https://www.npmjs.com/package/@vite-react-chrome-extension/plugin)
+- [Repository and examples](https://github.com/wenqi42/vite-react-chrome-extension-template-plugin#readme)
+- [AI assistant skills](https://www.npmjs.com/package/@vite-react-chrome-extension/skills)
+
+## 简体中文
+
+创建一个由 Vite 驱动的 React + TypeScript Chrome Manifest V3 扩展项目。
+
+### 快速开始
+
+```bash
+npx @vite-react-chrome-extension/template create my-extension --eslint --prettier
+cd my-extension
+npm install
+npm run dev
+```
+
+等待首次构建成功后，在 `chrome://extensions` 开启开发者模式，加载项目生成的 `dist` 目录。生产构建使用：
+
+```bash
+npm run build
+```
+
+需要 Node.js 18 或更高版本。
+
+### CLI 用法
+
+```text
+npx @vite-react-chrome-extension/template create [directory]
+
+--eslint | --no-eslint
+--prettier | --no-prettier
+--tailwind | --no-tailwind
+--css | --less | --sass
+```
+
+各选项相互独立。不传选项时，CLI 会依次询问是否启用可选工具、Tailwind CSS 和样式格式；非交互场景应显式传入所有选择。`npx @vite-react-chrome-extension/template --help` 会打印用法。
+
+CLI 接受一个可选的项目目录；不传目录时会提示输入项目名。目标目录必须是新目录或空目录，目录名必须是小写 npm 包名（字母、数字、点、连字符或下划线）。非空目录、非法名称、未知选项和冲突选项都会在写入前直接失败；非空目录不会被覆盖。
+
+### 生成的项目
+
+```text
+my-extension/
+├── modules/
+│   ├── popup/              # index.html、index.tsx 和样式文件
+│   ├── options/
+│   ├── sidepanel/
+│   ├── devtools/
+│   └── background/         # background.ts service worker
+├── public/_locales/
+│   ├── en/messages.json
+│   └── zh_CN/messages.json
+├── vite.config.ts
+├── tsconfig.json
+└── package.json
+```
+
+项目包含：
+
+- 四个独立页面模块，每个都有 `index.html`、`index.tsx` 和样式文件。
+- `modules/background/background.ts` 中的 background service worker。
+- 中英文 `_locales` 文案。Manifest 使用 `default_locale: 'en'` 和 `__MSG_extName__` / `__MSG_extDescription__`，CLI 会把项目名写入两个语言目录。
+- `@types/chrome` 和 TypeScript 检查。
+- 插件、自动页面发现、Manifest 生成和开发期 reload。
+- 默认启用 Tailwind CSS 4。`--no-tailwind` 会移除 `tailwindcss` 和 `@tailwindcss/postcss`，在 `vite.config.ts` 中设置 `tailwind: false`，并换成普通样式文件。
+- 仅在选中时加入 ESLint 和 Prettier。样式选项（`--css`、`--less` 或 `--sass`）作用于四个页面模块。
+
+### 脚本
+
+```bash
+npm run dev          # 构建驱动的开发服务器，支持扩展 reload
+npm run build        # tsc --noEmit && vite build
+npm run typecheck    # tsc --noEmit
+npm run preview      # 普通 Vite 预览
+npm run lint         # 选中 ESLint 时存在
+npm run lint:fix     # 选中 ESLint 时存在
+npm run format       # 选中 Prettier 时存在
+npm run format:check # 选中 Prettier 时存在
+```
+
+`npm run dev` 会把扩展构建到 `dist`，只发布构建成功的产物，并在变化后 reload 扩展。只改页面时刷新扩展页面；改 background、content script、Manifest 或共享依赖时 reload 扩展并关闭已有扩展页面。构建失败会保留上一次成功产物。content script HMR 和其他开发细节见[插件文档](https://github.com/wenqi42/vite-react-chrome-extension-template-plugin/tree/master/packages/vite-plugin-chrome-extension#readme)。
+
+### 下一步
+
+- 扩展页面代码在 `modules/<page>/index.tsx`，worker 代码在 `modules/background/background.ts`。
+- 通过插件 `contentScripts` 选项或 Manifest 添加 content script。
+- 删除某个页面模块目录，会同时从 Manifest 移除对应入口。
+- 页面文案在 `public/_locales/<locale>/messages.json` 中修改。
+
+### 相关链接
+
+- [插件包](https://www.npmjs.com/package/@vite-react-chrome-extension/plugin)
+- [仓库和示例](https://github.com/wenqi42/vite-react-chrome-extension-template-plugin#readme)
+- [AI 助手 Skills](https://www.npmjs.com/package/@vite-react-chrome-extension/skills)

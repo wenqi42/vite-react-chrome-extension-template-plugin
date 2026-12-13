@@ -6,6 +6,7 @@
     "noEmit": false,
     "declaration": true,
     "declarationMap": false,
+    "sourceMap": false
   },
   "include": ["index.ts", "build.ts", "doctor.ts", "client.ts", "content-hmr.ts"]
 }
