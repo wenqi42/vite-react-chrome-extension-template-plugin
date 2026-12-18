@@ -8,7 +8,10 @@ import './prePublishGitCheck.js'
 const versionMatch = /^(\d+)\.(\d+)\.(\d+)(-[a-zA-Z0-9]+\.(\d+))?$/
 
 const checkPnpmLogin = async ()=>{
-    spawnSync('npm', ['whoami'], { stdio: 'inherit' })
+    const res = spawnSync('npm', ['whoami'], { stdio: 'inherit',shell:true })
+    if(res.status !== 0 || res.stdout?.toString?.().includes('npm error')){
+        throw new Error('Please login to npm before publishing. Run "npm login" to log in.')
+    }
 }
 
 const main = async () => {
@@ -71,7 +74,7 @@ const main = async () => {
     spawnSync('git', ['commit', '-m', `chore: bump version to ${packageJson.version}`], { stdio: 'inherit' })
 
     for (const pkg of packages) {
-        spawnSync('pnpm', ['publish', pkg, '--access', 'public'], { stdio: 'inherit' })
+        spawnSync('npm', ['publish', pkg, '--access', 'public'], { stdio: 'inherit' })
         stdout.write(`Published ${pkg} successfully,currentVersion: ${packageJson.version}\n`)
     }
 }
