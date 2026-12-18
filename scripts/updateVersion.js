@@ -7,7 +7,12 @@ import './prePublishGitCheck.js'
 
 const versionMatch = /^(\d+)\.(\d+)\.(\d+)(-[a-zA-Z0-9]+\.(\d+))?$/
 
+const checkPnpmLogin = async ()=>{
+    spawnSync('pnpm', ['whoami'], { stdio: 'inherit' })
+}
+
 const main = async () => {
+    await checkPnpmLogin()
     const packageJson = fsExtra.readJsonSync('package.json')
     console.log(`Current version: ${packageJson.version}`)
 
@@ -15,7 +20,7 @@ const main = async () => {
     if (!v) {
         throw new Error(`Current version has invalid format: ${packageJson.version}`)
     }
-    
+
     // eslint-disable-next-line no-unused-vars
     const [_, major, minor, patch, _beta, betaNum] = v
     const versionBump = await select({
@@ -65,9 +70,7 @@ const main = async () => {
 
     spawnSync('git', ['commit', '-m', `chore: bump version to ${packageJson.version}`], { stdio: 'inherit' })
 
-    spawnSync('pnpm', ['login'], { stdio: 'inherit' })
-
-    for(const pkg of packages) {
+    for (const pkg of packages) {
         spawnSync('pnpm', ['publish', pkg, '--access', 'public'], { stdio: 'inherit' })
         stdout.write(`Published ${pkg} successfully,currentVersion: ${packageJson.version}\n`)
     }
