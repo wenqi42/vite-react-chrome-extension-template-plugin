@@ -8,7 +8,7 @@ import './prePublishGitCheck.js'
 const versionMatch = /^(\d+)\.(\d+)\.(\d+)(-[a-zA-Z0-9]+\.(\d+))?$/
 
 const checkPnpmLogin = async ()=>{
-    spawnSync('pnpm', ['whoami'], { stdio: 'inherit' })
+    spawnSync('npm', ['whoami'], { stdio: 'inherit' })
 }
 
 const main = async () => {
