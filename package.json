@@ -1,6 +1,6 @@
 {
   "name": "@vite-react-chrome-extension/monorepo",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "private": true,
   "type": "module",
   "description": "A Vite plugin and create command for building React Chrome extensions.",
@@ -27,7 +27,8 @@
     "dev:site": "pnpm --filter @extension-template-plugin/site run dev",
     "build:site": "pnpm --filter @extension-template-plugin/site run build",
     "check:site": "pnpm --filter @extension-template-plugin/site run typecheck",
-    "prepublishOnly": "node scripts/prePublishGitCheck.js"
+    "prepublishOnly": "node scripts/prePublishGitCheck.js",
+    "updateVersion": "node scripts/updateVersion.js"
   },
   "engines": {
     "node": ">=18"

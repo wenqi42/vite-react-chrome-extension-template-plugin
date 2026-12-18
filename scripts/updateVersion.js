@@ -2,6 +2,7 @@ import fsExtra from 'fs-extra'
 import { globby } from 'globby'
 import { select } from '@inquirer/prompts'
 import { spawnSync } from 'child_process'
+import { stdout } from 'process'
 
 const versionMatch = /^(\d+)\.(\d+)\.(\d+)(-[a-zA-Z0-9]+\.(\d+))?$/
 
@@ -57,8 +58,13 @@ const main = async () => {
 
     spawnSync('pnpm', ['run', 'build'], { stdio: 'inherit' })
 
+    spawnSync('git', ['add', '.'], { stdio: 'inherit' })
+
+    spawnSync('git', ['commit', '-m', `chore: bump version to ${packageJson.version}`], { stdio: 'inherit' })
+
     for(const pkg of packages) {
         spawnSync('pnpm', ['publish', pkg, '--access', 'public'], { stdio: 'inherit' })
+        stdout.write(`Published ${pkg} successfully,currentVersion: ${packageJson.version}\n`)
     }
 }
 
