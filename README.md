@@ -23,27 +23,27 @@ Statuses and commands match the [acceptance matrix](docs/acceptance-matrix.md).
 | Page entry discovery | Available | `modules/{popup,options,sidepanel,devtools}/index.html` |
 | Background source entry | Available | `defineBackground()` |
 | Standalone content-script IIFE | Available | `contentScripts` |
-| Dynamic content scripts | Available | native `chrome.scripting` calls are collected automatically, `contentScripts.dynamic` as fallback; `npm run test:dynamic-scripts` |
-| AST permission inference | Available | `autoPermissions`; `npm run verify:permission-map` |
+| Dynamic content scripts | Available | native `chrome.scripting` calls are collected automatically, `contentScripts.dynamic` as fallback; browser suite `dynamic-scripts` |
+| AST permission inference | Available | `autoPermissions`; browser suite `permission-map` |
 | Tailwind CSS 4 | Available | on by default as an optional peer; `tailwind: false` disables it |
-| Development auto reload | Available | `npm run test:dev-reload` |
-| Content-script in-place HMR | Available | `contentScripts: { hmr: true }` + `defineContentScript`; `npm run test:content-hmr` |
-| Content-script React Fast Refresh | Available (built in) | enabled when the module graph includes React; `npm run test:react-refresh` |
+| Development auto reload | Available | browser suite `dev-reload` |
+| Content-script in-place HMR | Available | `contentScripts: { hmr: true }` + `defineContentScript`; browser suite `content-hmr` |
+| Content-script React Fast Refresh | Available (built in) | enabled when the module graph includes React; browser suite `react-refresh` |
 | State-preserving HMR for extension pages | Not supported | future direction |
 | Firefox target | Not supported | future direction |
-| Extension Doctor | Available | `npx chrome-extension-doctor --dist dist` |
+| Extension Doctor | Available | `pnpm exec chrome-extension-doctor --dist dist` |
 | Template modules and `_locales` | Available | `create <dir> --eslint --prettier --tailwind --css` |
-| Generated-project acceptance | Available | `npm run test:acceptance` (36 combinations) |
-| Documentation site | Available | `npm run site:dev` / `site:check` / `site:build` |
+| Generated-project acceptance | Available | `pnpm run test:acceptance` (36 combinations) |
+| Documentation site | Available | `pnpm run dev:site` / `check:site` / `build:site` |
 
 ## Documentation site
 
 The repository ships a bilingual static documentation site about the plugin and CLI. It lives in the `site/` workspace and is not part of extension output:
 
 ```bash
-npm run site:dev
-npm run site:check
-npm run site:build
+pnpm run dev:site
+pnpm run check:site
+pnpm run build:site
 ```
 
 Astro outputs static HTML written for users: a home page (highlights, quick start, feature cards), a features page (what each capability does, how to write it, what to know) and a usage guide (installation, CLI flags, project structure, plugin options, development workflow, common symptoms). Every page exists at `/` and `/en/`, and the language switch keeps the current page. Tailwind 4 is wired through PostCSS, fonts are self-hosted with `@fontsource/*`, and motion uses `motion` with `prefers-reduced-motion` support. See [the documentation site](docs/features/case-18-library-site.md).
@@ -51,16 +51,16 @@ Astro outputs static HTML written for users: a home page (highlights, quick star
 ## Quick start
 
 ```bash
-npx @vite-react-chrome-extension/template create my-extension --eslint --prettier
+pnpm dlx @vite-react-chrome-extension/template create my-extension --eslint --prettier
 cd my-extension
-npm install
-npm run dev
+pnpm install
+pnpm run dev
 ```
 
 Wait for the first build, enable Developer mode in `chrome://extensions` and load `dist`. After editing a page, the background worker or a content script, the extension refreshes pages or reloads itself according to the change scope. For production output:
 
 ```bash
-npm run build
+pnpm run build
 ```
 
 ## Local use before publishing
@@ -79,8 +79,8 @@ Create a project in an empty directory outside the repository from the packed CL
 ```bash
 pnpm dlx <repo>/.cache/template.tgz create my-extension --eslint --prettier
 cd my-extension
-npm install --save-exact <repo>/.cache/plugin.tgz
-npm run build
+pnpm add -D --save-exact <repo>/.cache/plugin.tgz
+pnpm run build
 ```
 
 Replace `<repo>` with the absolute path to this repository. Packed tarballs are for local verification only; never commit machine-specific paths into the template or publish configuration.
@@ -106,7 +106,8 @@ The generated project provides:
 - `public/_locales/en/messages.json` and `public/_locales/zh_CN/messages.json`; the Manifest uses `default_locale: 'en'` with `__MSG_extName__` / `__MSG_extDescription__`, and the CLI writes the project name into both catalogs;
 - Tailwind CSS 4 (`--no-tailwind` ships a plain stylesheet and removes `tailwindcss` and `@tailwindcss/postcss` from the dependencies);
 - `@types/chrome`;
-- `npm run dev`, `npm run build` and `npm run typecheck`.
+- `pnpm-workspace.yaml` pre-approves esbuild's install script so `pnpm install` works on pnpm 12+;
+- `pnpm run dev`, `pnpm run build` and `pnpm run typecheck`.
 
 The stylesheet choice applies to all four page modules, and page stylesheets are named after their module (`assets/css/popup.css` and so on). Delete a module directory to drop that entry from the Manifest. See [template modules and i18n](docs/features/case-20-template-modules-and-i18n.md).
 
@@ -181,7 +182,7 @@ chromeExtension({
 
 The plugin adds resolvable background, content-script and page source entries from the Manifest to the Vite inputs and writes the real file names back at emit time. Content-script CSS, static assets and dynamic chunks are collected into `web_accessible_resources`.
 
-`manifest.icons` or `action.default_icon` entries pointing at `.svg` produce a build warning: Chrome only loads raster manifest icons and silently replaces SVG entries with a generated letter icon. `npm run verify:extension` reports the same references as warnings.
+`manifest.icons` or `action.default_icon` entries pointing at `.svg` produce a build warning: Chrome only loads raster manifest icons and silently replaces SVG entries with a generated letter icon. `pnpm run verify:extension` reports the same references as warnings.
 
 ## Automatic permissions
 
@@ -192,11 +193,11 @@ Permissions are derived from AST member expressions, not substring search. Expli
 The permission map comes from the `Permissions` section of the official API pages and covers every documented namespace; an empty array means "reviewed, no permission required" and no longer triggers the unknown-namespace warning. A few pages only mention permissions in prose or disagree with the runtime; those entries are overridden by recorded `reviewed` decisions.
 
 ```bash
-npm run generate:permissions                       # re-scrape and rewrite chrome-permission-map.json
-npm run verify:permission-map -- --chrome <path>  # cross-check against a real Chrome runtime
+pnpm run generate:permissions                       # re-scrape and rewrite chrome-permission-map.json
+pnpm run test:browser -- --suite permission-map  # cross-check against a real Chromium runtime
 ```
 
-`verify:permission-map` loads two extensions, one without permissions and one with every mapped permission, and reports namespace availability. A namespace that only appears with permissions while the map declares none is an error, as is a permission name Chrome does not recognize. Platform- or context-restricted namespaces are reported as unverifiable.
+The permission-map browser suite loads two extensions, one without permissions and one with every mapped permission, and reports namespace availability. A namespace that only appears with permissions while the map declares none is an error, as is a permission name Chrome does not recognize. Platform- or context-restricted namespaces are reported as unverifiable.
 
 Builds also emit `chrome-extension-diagnostics.json` with explicit permissions and AST inference sources from modules participating in the build. It feeds Doctor diagnostics, does not change how permissions merge, and never infers host permissions.
 
@@ -205,7 +206,7 @@ Builds also emit `chrome-extension-diagnostics.json` with explicit permissions a
 Inspect a built extension:
 
 ```bash
-npx chrome-extension-doctor --dist dist --json
+pnpm exec chrome-extension-doctor --dist dist --json
 ```
 
 `--root` selects the project directory, `--dev-url http://localhost:5173` checks development status and the output directory, and `--cdp http://localhost:9222 --extension-id <id>` inspects an already loaded Chrome extension with its worker/page contexts and runtime errors. Static and dev-server checks need Node.js 18+; CDP diagnostics need Node.js 22+.
@@ -279,56 +280,51 @@ Files produced either way join `web_accessible_resources` (the default group mat
 ## Build and verification
 
 ```bash
-npm run lint
-npm run typecheck
-npm test
-npm run test:coverage
-npm run build:example
-npm run build:vanilla-example
-npm run build:network-example
-npm run verify:extension -- --dist dist
-npm run site:check
-npm run site:build
+pnpm run lint
+pnpm run typecheck
+pnpm test
+pnpm run test:coverage
+pnpm --filter @example/basic-extension... run build
+pnpm --filter @example/vanilla-extension... run build
+pnpm --filter @example/network-rewrite-extension... run build
+pnpm run verify:extension -- --dist dist
+pnpm run check:site
+pnpm run build:site
 ```
+
+`pnpm run build` builds every workspace package, including all examples and the site; the example filters above rebuild one fixture. `pnpm test` runs the build, typecheck, every workspace test and the root Vitest suite.
 
 The repository lints JS, MJS, TS and TSX with an ESLint flat config covering the plugin, CLI, template sources, examples, tests and scripts; dependencies, build output, coverage and temporary caches are excluded. The ESLint toolchain requires Node.js 18.18+.
 
 ```bash
-npm run lint:fix   # apply automatic fixes
-npm run test:lint  # verify issue detection, source scope and ignore rules
+pnpm run lint:fix   # apply automatic fixes
+pnpm run test:lint  # verify issue detection, source scope and ignore rules
 ```
 
 `pnpm run lint` runs the same check. Dependencies are managed by pnpm with `pnpm-lock.yaml`; CI installs them with `pnpm install --frozen-lockfile`. Repository lint is independent of a generated project's optional `--eslint` setup.
 
 Real extension runtime validation:
 
-1. Build, or start `npm run dev`.
+1. Build, or start `pnpm run dev`.
 2. Load `dist` in Chrome with Developer mode enabled.
 3. Open the popup and check the service worker and error messages.
 4. Edit code and observe page reloads or extension reloads.
 5. Refresh the matching host page after a content-script change.
 
-An HTTP preview only proves page rendering; it cannot replace validation of extension contexts, permissions, the service worker, CSP or content scripts. Full development acceptance scripts:
+An HTTP preview only proves page rendering; it cannot replace validation of extension contexts, permissions, the service worker, CSP or content scripts. Browser regression suites use the Playwright-managed Chromium; install it once, then run:
 
 ```bash
-npm run test:dev-reload -- --chrome /path/to/chrome-for-testing
-npm run test:content-hmr -- --chrome /path/to/chrome-for-testing
-npm run test:react-refresh -- --chrome /path/to/chrome-for-testing
-npm run test:dynamic-scripts -- --chrome /path/to/chrome-for-testing
-npm run test:dynamic-scripts -- --native --chrome /path/to/chrome-for-testing
-npm run test:network-rewrite -- --chrome /path/to/chrome-for-testing
-npm run test:doctor -- --chrome /path/to/chrome-for-testing
-npm run verify:permission-map -- --chrome /path/to/chrome-for-testing
-npm run test:content-client-package -- --tarball <plugin.tgz> --chrome /path/to/chrome-for-testing
+pnpm exec playwright install chromium
+pnpm run test:browser
 ```
 
-Browser acceptance scripts need Node.js 22+ and Chrome for Testing; the plugin, CLI and static Doctor checks support Node.js 18+. Per-item status, commands and runtime boundaries live in the [acceptance matrix](docs/acceptance-matrix.md).
+Use `--suite <name>` to run one suite and `--list` to list them. Browser test suites need Node.js 22+ and Playwright Chromium; the plugin, CLI and static Doctor checks support Node.js 18+. No local Chrome installation is required. Per-item status, commands and runtime boundaries live in the [acceptance matrix](docs/acceptance-matrix.md).
 
-Full generated-project acceptance uses real npm tarballs, installs generated projects outside the repository, covers 36 combinations of CSS/Less/Sass × ESLint on/off × Prettier on/off × Vite 5/6/7, and checks pages and the worker in Chrome:
+Full generated-project acceptance uses real packed tarballs, installs generated projects outside the repository, covers 36 combinations of CSS/Less/Sass × ESLint on/off × Prettier on/off × Vite 5/6/7, and checks pages and the worker in Playwright Chromium:
 
 ```bash
-npm run test:acceptance -- --list --json
-npm run test:acceptance -- --chrome /path/to/chrome-for-testing
+pnpm run test:acceptance -- --list --json
+pnpm run test:acceptance
 ```
 
 `--case <id>` selects combinations, `--report <path>` sets the report path and `--keep` keeps generated projects. Reports record run scope, dependency versions, commands and exit codes, tarball/artifact identifiers and browser evidence. A filtered run does not prove the full matrix. CI runs the same checks and uploads diagnostic evidence; see [the acceptance pipeline](docs/features/case-17-acceptance-pipeline.md).
@@ -343,6 +339,7 @@ examples/basic-extension/               React example
 examples/vanilla-extension/             plain DOM example
 examples/network-rewrite-extension/     side panel network rewriting example
 site/                                   bilingual Astro documentation site
+tests/                                  browser regression suites, generated-project acceptance and lint self-test
 docs/                                   capability, compatibility and acceptance documents
 ```
 
@@ -365,6 +362,6 @@ docs/                                   capability, compatibility and acceptance
 The Network Rewrite example requires an HTTP/HTTPS page. Click `Attach active tab` in its side panel, save your rules, then issue a new request. `No tab attached` means interception has not started; saving rules does not attach automatically, and completed responses are never modified retroactively.
 
 ```bash
-npm run build:network-example
-npm run test:network-rewrite -- --chrome /path/to/chrome-for-testing
+pnpm --filter @example/network-rewrite-extension... run build
+pnpm run test:browser -- --suite network-rewrite
 ```

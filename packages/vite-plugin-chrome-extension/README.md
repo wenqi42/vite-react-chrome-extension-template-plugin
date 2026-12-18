@@ -16,12 +16,10 @@ Build Chrome Manifest V3 extensions with Vite. The plugin generates `manifest.js
 ### Install
 
 ```bash
-npm install -D @vite-react-chrome-extension/plugin
-npm install -D @types/chrome
-npm install -D tailwindcss @tailwindcss/postcss   # default Tailwind setup
+pnpm add -D @vite-react-chrome-extension/plugin
+pnpm add -D @types/chrome
+pnpm add -D tailwindcss @tailwindcss/postcss   # default Tailwind setup
 ```
-
-`pnpm add -D ...` and `yarn add -D ...` work the same way.
 
 ### Quick start
 
@@ -189,10 +187,10 @@ An update with the same ID cleans up the old instance before mounting the new on
 The package ships the `chrome-extension-doctor` binary:
 
 ```bash
-npx chrome-extension-doctor --dist dist --json
-npx chrome-extension-doctor --root . --dist dist
-npx chrome-extension-doctor --dev-url http://localhost:5173
-npx chrome-extension-doctor --cdp http://localhost:9222 --extension-id <id>
+pnpm exec chrome-extension-doctor --dist dist --json
+pnpm exec chrome-extension-doctor --root . --dist dist
+pnpm exec chrome-extension-doctor --dev-url http://localhost:5173
+pnpm exec chrome-extension-doctor --cdp http://localhost:9222 --extension-id <id>
 ```
 
 It checks common Manifest V3 fields, CSP and local resource references, permission provenance and development status. Errors produce a nonzero exit code. Static and development checks need Node.js 18+; CDP diagnostics need Node.js 22+. Skipped checks are not proof that the corresponding Chrome runtime scenario passed. Doctor is not a complete Chrome Manifest schema validator and never modifies the project or Chrome settings.
@@ -230,9 +228,9 @@ More details and examples: [repository README](https://github.com/wenqi42/vite-r
 ### 安装
 
 ```bash
-npm install -D @vite-react-chrome-extension/plugin
-npm install -D @types/chrome
-npm install -D tailwindcss @tailwindcss/postcss   # 默认 Tailwind 配置
+pnpm add -D @vite-react-chrome-extension/plugin
+pnpm add -D @types/chrome
+pnpm add -D tailwindcss @tailwindcss/postcss   # 默认 Tailwind 配置
 ```
 
 `pnpm add -D ...` 和 `yarn add -D ...` 同样可用。
@@ -403,10 +401,10 @@ void defineContentScript('my-content', ({ data, signal, onDispose }) => {
 包内提供 `chrome-extension-doctor` 命令：
 
 ```bash
-npx chrome-extension-doctor --dist dist --json
-npx chrome-extension-doctor --root . --dist dist
-npx chrome-extension-doctor --dev-url http://localhost:5173
-npx chrome-extension-doctor --cdp http://localhost:9222 --extension-id <id>
+pnpm exec chrome-extension-doctor --dist dist --json
+pnpm exec chrome-extension-doctor --root . --dist dist
+pnpm exec chrome-extension-doctor --dev-url http://localhost:5173
+pnpm exec chrome-extension-doctor --cdp http://localhost:9222 --extension-id <id>
 ```
 
 用于检查常见 Manifest V3 字段、CSP 和本地资源引用、权限来源和开发状态。存在 error 时退出码非零。静态和开发检查需要 Node.js 18+；CDP 诊断需要 Node.js 22+。skipped 检查不代表对应 Chrome 运行时场景已通过。Doctor 不是完整的 Manifest schema 校验器，也不会修改项目或 Chrome 配置。

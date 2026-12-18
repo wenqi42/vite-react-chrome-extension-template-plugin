@@ -52,6 +52,8 @@ for (const eslint of [false, true]) {
       assert.equal(existsSync(path.join(dir, 'eslint.config.ts')), eslint)
       assert.equal(existsSync(path.join(dir, '.prettierrc.json')), prettier)
       assert.equal(existsSync(path.join(dir, '.prettierignore')), prettier)
+      if (prettier) assert.match(readFileSync(path.join(dir, '.prettierignore'), 'utf8'), /pnpm-lock\.yaml/)
+      assert.match(readFileSync(path.join(dir, 'pnpm-workspace.yaml'), 'utf8'), /allowBuilds:\s+esbuild: true/)
       assert.equal(Boolean(pkg.scripts.lint), eslint)
       assert.equal(Boolean(pkg.scripts.format), prettier)
       const before = readFileSync(path.join(dir, 'package.json'), 'utf8')

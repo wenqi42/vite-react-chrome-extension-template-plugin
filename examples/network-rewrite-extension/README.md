@@ -11,8 +11,8 @@
 ## 运行
 
 ```bash
-npm install
-npm run build
+pnpm install
+pnpm run build
 ```
 
 在 Chrome `chrome://extensions` 开启开发者模式，加载 `dist`。打开一个普通 HTTP/HTTPS 网页，点击扩展图标打开 side panel：
@@ -89,7 +89,7 @@ return {
 
 `public/icon-{16,32,48,128}.png` 是扩展图标，manifest 的 `icons` 与 `action.default_icon` 直接引用这些 PNG。
 
-Chrome 只加载栅格格式的 manifest 图标：实测 Chrome for Testing 151 对 SVG 引用会静默回退为首字母图标，并且不产生任何 manifest 或运行时错误。因此插件在构建时对 `.svg` 图标引用输出 warning，`npm run verify:extension` 也会把它列为 warning。
+Chrome 只加载栅格格式的 manifest 图标：实测 Chrome 151 对 SVG 引用会静默回退为首字母图标，并且不产生任何 manifest 或运行时错误。因此插件在构建时对 `.svg` 图标引用输出 warning，`pnpm run verify:extension` 也会把它列为 warning。
 
 ## 设计边界
 
@@ -104,7 +104,7 @@ body 改写支持 UTF-8 文本、JSON（含 `+json`）、XML、JavaScript 等文
 回归检查从仓库根目录运行：
 
 ```bash
-npm test --workspace @example/network-rewrite-extension
-npm run build:network-example
-npm run verify:extension -- --dist examples/network-rewrite-extension/dist --json
+pnpm --filter @example/network-rewrite-extension run test
+pnpm --filter @example/network-rewrite-extension... run build
+pnpm run verify:extension -- --dist examples/network-rewrite-extension/dist --json
 ```

@@ -9,8 +9,8 @@
     {
       "id": 2,
       "skill": "chrome-extension-create",
-      "prompt": "我还没发 npm，帮我用 npm link 在另一个目录验证模板",
-      "expected": "Build and link the CLI and plugin locally, link the plugin before install in an empty external directory, validate the generated project, and report the local link."
+      "prompt": "我还没发 npm，帮我用本地打包产物在另一个目录验证模板",
+      "expected": "Pack the CLI and plugin from the repository, create a project outside it from the packed CLI, install the packed plugin into that project, validate the generated project, and report the local tarball flow."
     },
     {
       "id": 3,
@@ -46,25 +46,25 @@
       "id": 8,
       "skill": "chrome-extension-plugin",
       "prompt": "不使用 React，如何验证这个插件的框架无关能力？",
-      "expected": "Use the vanilla fixture or equivalent Vite project, run typecheck/build/verifier, inspect content IIFE/CSS/WAR paths, and report Chrome runtime evidence separately."
+      "expected": "Use the vanilla fixture or equivalent Vite project, run typecheck/build/verifier, inspect content IIFE/CSS/WAR paths, and report browser runtime evidence separately."
     },
     {
       "id": 9,
       "skill": "chrome-extension-plugin",
       "prompt": "启动开发自动刷新，确认语法错误不刷新扩展，修复后恢复",
-      "expected": "Enable Developer mode, run the CDP smoke or equivalent, verify page-only reload, full extension reload, staged failure preservation, recovery, heartbeat and production/liveReload:false isolation."
+      "expected": "Enable Developer mode, run the browser regression suite or equivalent, verify page-only reload, full extension reload, staged failure preservation, recovery, heartbeat and production/liveReload:false isolation."
     },
     {
       "id": 10,
       "skill": "chrome-extension-create",
-      "prompt": "模板 npm run dev 后，为什么 content script 没有原地更新？",
+      "prompt": "模板 pnpm run dev 后，为什么 content script 没有原地更新？",
       "expected": "Explain the default full-reload boundary and host refresh. When in-place updates are wanted, opt into contentScripts.hmr with defineContentScript, explicit data preservation and cleanup. React Fast Refresh is built in for React content scripts; do not promise it for non-React frameworks or extension pages. State unsupported matching/output fallback and avoid promising automatic framework state."
     },
     {
       "id": 11,
       "skill": "chrome-extension-plugin",
       "prompt": "给 ISOLATED 和 MAIN content script 开启原地更新，保留输入，并避免重复监听器",
-      "expected": "Enable contentScripts.hmr, import the browser client, use distinct stable lifecycle IDs in each world, save input through data/onDispose, clean DOM/timers and use signal for listeners. Validate both worlds in real Chrome without host navigation or worker restart; check production has no development transport or inferred scripting/host permissions."
+      "expected": "Enable contentScripts.hmr, import the browser client, use distinct stable lifecycle IDs in each world, save input through data/onDispose, clean DOM/timers and use signal for listeners. Validate both worlds in a real browser (Playwright Chromium in the repository suite) without host navigation or worker restart; check production has no development transport or inferred scripting/host permissions."
     },
     {
       "id": 12,
@@ -76,19 +76,19 @@
       "id": 13,
       "skill": "chrome-extension-create",
       "prompt": "模板改完了，验证所有样式工具组合以及 Vite 5/6/7 都能用",
-      "expected": "Run the unfiltered 36-case acceptance matrix from packed artifacts in external projects, verify actual selected tools and Chrome extension runtime, and inspect completed report scope, expected count, exits and hashes. Do not substitute a selected case, npm link or HTTP preview for full acceptance."
+      "expected": "Run the unfiltered 36-case acceptance matrix from packed artifacts in external projects, verify actual selected tools and Chrome extension runtime, and inspect completed report scope, expected count, exits and hashes. Do not substitute a selected case, a global link or HTTP preview for full acceptance."
     },
     {
       "id": 14,
       "skill": "chrome-extension-plugin",
       "prompt": "background 里用 chrome.scripting.executeScript 注入一个 TS 脚本，插件能自动收集并打包吗？",
-      "expected": "Explain that native chrome.scripting calls are collected automatically without importing a plugin API: executeScript({ files }), insertCSS({ files }) and registerContentScripts([{ js, css }]) including browser.scripting, same-module variables and property reads. JS becomes stable scripts/<id>.js without top-level imports, CSS goes through the Vite pipeline, and everything joins WAR plus chrome-extension-dynamic-scripts.json. Paths resolve relative to the caller then the project root, public/ files stay untouched and unresolved TypeScript paths fail the build. Cross-module imports, function parameters, template strings and runtime concatenation need contentScripts.dynamic. Matches, host permissions and registration timing stay in user code, registrations must be recreated after reload, and dynamic entries change through full extension reload. Verify with npm run test:dynamic-scripts and its --native mode."
+      "expected": "Explain that native chrome.scripting calls are collected automatically without importing a plugin API: executeScript({ files }), insertCSS({ files }) and registerContentScripts([{ js, css }]) including browser.scripting, same-module variables and property reads. JS becomes stable scripts/<id>.js without top-level imports, CSS goes through the Vite pipeline, and everything joins WAR plus chrome-extension-dynamic-scripts.json. Paths resolve relative to the caller then the project root, public/ files stay untouched and unresolved TypeScript paths fail the build. Cross-module imports, function parameters, template strings and runtime concatenation need contentScripts.dynamic. Matches, host permissions and registration timing stay in user code, registrations must be recreated after reload, and dynamic entries change through full extension reload. Verify with the dynamic-scripts browser suite, which covers declared dynamic entries and native chrome.scripting collection."
     },
     {
       "id": 15,
       "skill": "chrome-extension-plugin",
       "prompt": "content script 是 React 写的，改组件后能不能保留 state？",
-      "expected": "State that React Fast Refresh is built in when contentScripts.hmr is enabled and the content module graph includes React: component implementations are replaced in place with hooks state preserved, a changed hook signature resets that component's state, and each container keeps a single React root, so cleanup must not unmount a root whose state must survive. Other frameworks get no Fast Refresh and extension pages keep full reload. Verify with npm run test:react-refresh in real Chrome and report browser evidence."
+      "expected": "State that React Fast Refresh is built in when contentScripts.hmr is enabled and the content module graph includes React: component implementations are replaced in place with hooks state preserved, a changed hook signature resets that component's state, and each container keeps a single React root, so cleanup must not unmount a root whose state must survive. Other frameworks get no Fast Refresh and extension pages keep full reload. Verify with the react-refresh browser suite in Playwright Chromium and report browser evidence."
     },
     {
       "id": 16,
@@ -100,13 +100,13 @@
       "id": 17,
       "skill": "chrome-extension-create",
       "prompt": "模板支持多语言吗，怎么加中文？",
-      "expected": "Explain public/_locales/en and public/_locales/zh_CN message catalogs with default_locale 'en' and __MSG_extName__ / __MSG_extDescription__ placeholders that Chrome resolves at runtime, pages reading chrome.i18n.getMessage with built-in fallbacks, and the CLI writing the project name into both catalogs. Verify the localized manifest name in real Chrome rather than reading the raw manifest.json."
+      "expected": "Explain public/_locales/en and public/_locales/zh_CN message catalogs with default_locale 'en' and __MSG_extName__ / __MSG_extDescription__ placeholders that Chrome resolves at runtime, pages reading chrome.i18n.getMessage with built-in fallbacks, and the CLI writing the project name into both catalogs. Verify the localized manifest name in a real browser (Playwright Chromium in the repository suite) rather than reading the raw manifest.json."
     },
     {
       "id": 18,
       "skill": "chrome-extension-plugin",
       "prompt": "权限映射覆盖全了吗，怎么验证没有漏掉的 namespace？",
-      "expected": "Explain that the map comes from the Permissions section of the official API pages and covers every documented namespace, an empty array means reviewed as permission-free, and a few entries are recorded reviewed overrides. Regenerate with npm run generate:permissions and cross-check with npm run verify:permission-map -- --chrome using a no-permission and an all-permission extension load; a namespace that only appears with permissions while mapped empty is an error, unrecognized permission names are errors, and platform-restricted namespaces are reported unverifiable. Host permissions and activeTab stay manual."
+      "expected": "Explain that the map comes from the Permissions section of the official API pages and covers every documented namespace, an empty array means reviewed as permission-free, and a few entries are recorded reviewed overrides. Regenerate with pnpm run generate:permissions and cross-check with the permission-map browser suite (`pnpm run test:browser -- --suite permission-map`) using a no-permission and an all-permission extension load; a namespace that only appears with permissions while mapped empty is an error, unrecognized permission names are errors, and platform-restricted namespaces are reported unverifiable. Host permissions and activeTab stay manual."
     },
     {
       "id": 19,

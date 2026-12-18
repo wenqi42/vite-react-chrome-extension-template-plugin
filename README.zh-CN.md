@@ -23,27 +23,27 @@
 | 页面入口发现 | 现有 | `modules/{popup,options,sidepanel,devtools}/index.html` |
 | background source entry | 现有 | `defineBackground()` |
 | content script standalone IIFE | 现有 | `contentScripts` |
-| 动态 content script | 现有 | 原生 `chrome.scripting` 调用自动收集；`contentScripts.dynamic` 兜底；`npm run test:dynamic-scripts` |
-| AST 权限推导 | 现有 | `autoPermissions`；`npm run verify:permission-map` |
+| 动态 content script | 现有 | 原生 `chrome.scripting` 调用自动收集；`contentScripts.dynamic` 兜底；浏览器套件 `dynamic-scripts` |
+| AST 权限推导 | 现有 | `autoPermissions`；浏览器套件 `permission-map` |
 | Tailwind CSS 4 | 现有 | 默认开启，可选 peer；`tailwind: false` 关闭 |
-| 开发自动 reload | 现有 | `npm run test:dev-reload` |
-| Content script 原地 HMR | 现有 | `contentScripts: { hmr: true }` + `defineContentScript`；`npm run test:content-hmr` |
-| Content script React Fast Refresh | 现有（内置） | 模块图含 React 时自动启用；`npm run test:react-refresh` |
+| 开发自动 reload | 现有 | 浏览器套件 `dev-reload` |
+| Content script 原地 HMR | 现有 | `contentScripts: { hmr: true }` + `defineContentScript`；浏览器套件 `content-hmr` |
+| Content script React Fast Refresh | 现有（内置） | 模块图含 React 时自动启用；浏览器套件 `react-refresh` |
 | 扩展页面状态保留 HMR | 不支持 | 后续方向 |
 | Firefox target | 不支持 | 后续方向 |
-| Extension Doctor | 现有 | `npx chrome-extension-doctor --dist dist` |
+| Extension Doctor | 现有 | `pnpm exec chrome-extension-doctor --dist dist` |
 | 模板四模块与 `_locales` | 现有 | `create <dir> --eslint --prettier --tailwind --css` |
-| 生成项目自动验收 | 现有 | `npm run test:acceptance`（36 组合） |
-| 文档站点 | 现有 | `npm run site:dev` / `site:check` / `site:build` |
+| 生成项目自动验收 | 现有 | `pnpm run test:acceptance`（36 组合） |
+| 文档站点 | 现有 | `pnpm run dev:site` / `check:site` / `build:site` |
 
 ## 文档站点
 
 仓库内置了一套中英文双语的静态文档站点，内容是插件与 CLI 的能力说明和使用方式。站点代码在 `site/` workspace 中，不参与扩展产物构建：
 
 ```bash
-npm run site:dev
-npm run site:check
-npm run site:build
+pnpm run dev:site
+pnpm run check:site
+pnpm run build:site
 ```
 
 站点使用 Astro 输出静态 HTML，是给使用者看的介绍文档：首页（亮点、快速开始、功能卡片）、功能页（每项功能是什么、怎么用、注意事项）和使用指南页（安装、CLI 参数、项目结构、插件配置项、开发工作流、常见现象）。每个页面都有 `/` 与 `/en/` 两个路由，头部语言切换保持当前页面。Tailwind 4 通过 PostCSS 接入，字体由 `@fontsource/*` 自托管，动效使用 `motion` 并在 `prefers-reduced-motion` 下关闭。详见 [技术库文档站点](docs/features/case-18-library-site.md)。
@@ -51,16 +51,16 @@ npm run site:build
 ## 快速开始
 
 ```bash
-npx @vite-react-chrome-extension/template create my-extension --eslint --prettier
+pnpm dlx @vite-react-chrome-extension/template create my-extension --eslint --prettier
 cd my-extension
-npm install
-npm run dev
+pnpm install
+pnpm run dev
 ```
 
 开发时等待首次构建完成，在 `chrome://extensions` 开启开发者模式并加载 `dist`。修改页面、background 或 content script 后，扩展会根据变更范围刷新页面或重载扩展。生产构建使用：
 
 ```bash
-npm run build
+pnpm run build
 ```
 
 ## 尚未发布时的本地使用
@@ -79,8 +79,8 @@ pnpm --filter @vite-react-chrome-extension/plugin pack --out .cache/plugin.tgz
 ```bash
 pnpm dlx <repo>/.cache/template.tgz create my-extension --eslint --prettier
 cd my-extension
-npm install --save-exact <repo>/.cache/plugin.tgz
-npm run build
+pnpm add -D --save-exact <repo>/.cache/plugin.tgz
+pnpm run build
 ```
 
 `<repo>` 是本仓库的绝对路径。打包产物只用于本地验证；不要把机器相关路径提交到模板或发布配置。
@@ -106,7 +106,8 @@ ESLint、Prettier、Tailwind CSS 和样式预处理器可以独立选择。CLI �
 - `public/_locales/en/messages.json` 与 `public/_locales/zh_CN/messages.json`；Manifest 使用 `default_locale: 'en'` 和 `__MSG_extName__` / `__MSG_extDescription__`，CLI 会写入项目名
 - Tailwind CSS 4（`--no-tailwind` 时改为普通样式表，并从依赖中移除 `tailwindcss` 与 `@tailwindcss/postcss`）
 - `@types/chrome`
-- `npm run dev`、`npm run build`、`npm run typecheck`
+- `pnpm-workspace.yaml`，预先允许 esbuild 的安装脚本，让 pnpm 12+ 的 `pnpm install` 直接可用
+- `pnpm run dev`、`pnpm run build`、`pnpm run typecheck`
 
 样式选择对四个页面模块统一生效；页面样式表按模块命名（`assets/css/popup.css` 等）。不需要的入口删除对应模块目录即可，Manifest 会随之少声明一项。详见 [模板页面入口与 i18n](docs/features/case-20-template-modules-and-i18n.md)。
 
@@ -181,7 +182,7 @@ chromeExtension({
 
 插件会把 Manifest 中可解析的 background、content script 和页面 source entry 纳入 Vite 输入，并在输出阶段回写真实文件名。content script 的 CSS、静态资源和动态 chunk 会合并到 `web_accessible_resources`。
 
-`manifest.icons` 或 `action.default_icon` 引用 `.svg` 时，构建会输出 warning：Chrome 只加载栅格格式的 manifest 图标，SVG 会被静默替换为首字母图标且不报错。`npm run verify:extension` 也会把这类引用列为 warning。
+`manifest.icons` 或 `action.default_icon` 引用 `.svg` 时，构建会输出 warning：Chrome 只加载栅格格式的 manifest 图标，SVG 会被静默替换为首字母图标且不报错。`pnpm run verify:extension` 也会把这类引用列为 warning。
 
 ## 自动权限
 
@@ -192,11 +193,11 @@ chromeExtension({
 权限映射来自官方 API 文档的 `Permissions` 区块，覆盖全部已文档化的 namespace；空数组表示"已确认不需要权限"，不会再触发未知 namespace warning。少量页面只在正文说明权限或与实际运行时不一致，由 `reviewed` 人工决策覆盖并记录原因。
 
 ```bash
-npm run generate:permissions                       # 重新抓取并写入 chrome-permission-map.json
-npm run verify:permission-map -- --chrome <path>  # 用真实 Chrome 交叉验证（无权限 / 全权限两次加载）
+pnpm run generate:permissions                       # 重新抓取并写入 chrome-permission-map.json
+pnpm run test:browser -- --suite permission-map  # 用真实 Chromium 交叉验证（无权限 / 全权限两次加载）
 ```
 
-`verify:permission-map` 会在真实 Chrome 中分别加载"无权限"和"全权限"两个扩展，报告每个 namespace 的可用性：只有加权限才出现但映射为空的 namespace 视为错误，权限名不被 Chrome 识别也会报错。平台或上下文受限的 namespace（例如 ChromeOS 专用 API）标记为无法验证。
+权限映射浏览器套件会在 Playwright Chromium 中分别加载"无权限"和"全权限"两个扩展，报告每个 namespace 的可用性：只有加权限才出现但映射为空的 namespace 视为错误，权限名不被 Chrome 识别也会报错。平台或上下文受限的 namespace（例如 ChromeOS 专用 API）标记为无法验证。
 
 构建同时输出 `chrome-extension-diagnostics.json`，记录显式权限和参与构建模块的 AST 推导来源。它供 Doctor 诊断，不改变 Manifest 中的权限合并规则，也不推导 host permissions。
 
@@ -205,7 +206,7 @@ npm run verify:permission-map -- --chrome <path>  # 用真实 Chrome 交叉验�
 检查已构建的扩展：
 
 ```bash
-npx chrome-extension-doctor --dist dist --json
+pnpm exec chrome-extension-doctor --dist dist --json
 ```
 
 `--root` 指定项目目录；`--dev-url http://localhost:5173` 检查开发服务状态与输出目录；`--cdp http://localhost:9222 --extension-id <id>` 检查 Chrome 中已加载的扩展、worker/page 上下文与运行错误。静态和开发服务检查需要 Node.js 18+，CDP 诊断需要 Node.js 22+。
@@ -279,56 +280,51 @@ chromeExtension({ contentScripts: { dynamic: ['modules/scripts/highlight.ts'] } 
 ## 构建与验证
 
 ```bash
-npm run lint
-npm run typecheck
-npm test
-npm run test:coverage
-npm run build:example
-npm run build:vanilla-example
-npm run build:network-example
-npm run verify:extension -- --dist dist
-npm run site:check
-npm run site:build
+pnpm run lint
+pnpm run typecheck
+pnpm test
+pnpm run test:coverage
+pnpm --filter @example/basic-extension... run build
+pnpm --filter @example/vanilla-extension... run build
+pnpm --filter @example/network-rewrite-extension... run build
+pnpm run verify:extension -- --dist dist
+pnpm run check:site
+pnpm run build:site
 ```
+
+`pnpm run build` 会构建所有 workspace 包（发布包、示例和站点）；上面的示例 filter 命令只重新构建选中的示例。`pnpm test` 会执行构建、类型检查、所有 workspace 的测试和根目录 Vitest 测试。
 
 仓库使用 ESLint flat config 检查 JS、MJS、TS 和 TSX，覆盖插件、CLI、模板源码、示例、测试及脚本；依赖、构建输出、覆盖率与临时缓存不参与检查。ESLint 工具链要求 Node.js 18.18 或更高版本。
 
 ```bash
-npm run lint:fix   # 应用可自动修复的规则
-npm run test:lint  # 验证问题检出、源码范围和忽略规则
+pnpm run lint:fix   # 应用可自动修复的规则
+pnpm run test:lint  # 验证问题检出、源码范围和忽略规则
 ```
 
 `pnpm run lint` 执行同一检查。依赖由 pnpm 和 `pnpm-lock.yaml` 管理，CI 使用 `pnpm install --frozen-lockfile` 安装。仓库自身的检查与 CLI 生成项目的可选 `--eslint` 配置独立。
 
 真实扩展运行验证：
 
-1. 构建或启动 `npm run dev`。
+1. 构建或启动 `pnpm run dev`。
 2. 在 Chrome 开发者模式加载 `dist`。
 3. 打开 popup，检查 Service Worker 和错误信息。
 4. 修改代码，观察页面 reload 或扩展重载。
 5. content script 修改后刷新匹配的宿主网页。
 
-HTTP 预览只能证明页面渲染，不能替代扩展上下文、权限、Service Worker、CSP 或 content script 验证。完整开发验收脚本：
+HTTP 预览只能证明页面渲染，不能替代扩展上下文、权限、Service Worker、CSP 或 content script 验证。浏览器回归套件使用 Playwright 管理的 Chromium；先安装一次，再运行：
 
 ```bash
-npm run test:dev-reload -- --chrome /path/to/chrome-for-testing
-npm run test:content-hmr -- --chrome /path/to/chrome-for-testing
-npm run test:react-refresh -- --chrome /path/to/chrome-for-testing
-npm run test:dynamic-scripts -- --chrome /path/to/chrome-for-testing
-npm run test:dynamic-scripts -- --native --chrome /path/to/chrome-for-testing
-npm run test:network-rewrite -- --chrome /path/to/chrome-for-testing
-npm run test:doctor -- --chrome /path/to/chrome-for-testing
-npm run verify:permission-map -- --chrome /path/to/chrome-for-testing
-npm run test:content-client-package -- --tarball <plugin.tgz> --chrome /path/to/chrome-for-testing
+pnpm exec playwright install chromium
+pnpm run test:browser
 ```
 
-浏览器验收脚本需要 Node.js 22+ 和 Chrome for Testing；库、CLI 和静态 Doctor 检查支持 Node.js 18+。逐项状态、命令和运行时边界见 [验收矩阵](docs/acceptance-matrix.md)。
+用 `--suite <name>` 运行单个套件，`--list` 列出全部套件。浏览器测试套件需要 Node.js 22+ 和 Playwright Chromium；库、CLI 和静态 Doctor 检查支持 Node.js 18+，不再需要本机安装 Chrome。逐项状态、命令和运行时边界见 [验收矩阵](docs/acceptance-matrix.md)。
 
-完整生成项目验收使用真实 npm tarball，在仓库外安装生成项目，覆盖 CSS/Less/Sass × ESLint 开关 × Prettier 开关 × Vite 5/6/7 共 36 个组合，并在 Chrome 中检查页面和 worker：
+完整生成项目验收使用真实打包 tarball，在仓库外安装生成项目，覆盖 CSS/Less/Sass × ESLint 开关 × Prettier 开关 × Vite 5/6/7 共 36 个组合，并在 Playwright Chromium 中检查页面和 worker：
 
 ```bash
-npm run test:acceptance -- --list --json
-npm run test:acceptance -- --chrome /path/to/chrome-for-testing
+pnpm run test:acceptance -- --list --json
+pnpm run test:acceptance
 ```
 
 `--case <id>` 选择组合，`--report <path>` 指定报告，`--keep` 保留生成项目。报告记录运行范围、依赖版本、命令与退出码、tarball/产物标识和浏览器证据。筛选运行不代表完整矩阵通过。CI 运行相同检查并上传诊断证据，详见 [自动验收流水线](docs/features/case-17-acceptance-pipeline.md)。
@@ -343,6 +339,7 @@ examples/basic-extension/               React 示例
 examples/vanilla-extension/             原生 DOM 示例
 examples/network-rewrite-extension/     side panel 网络改写示例
 site/                                   Astro 中英文双语文档站点
+tests/                                  浏览器回归套件、生成项目验收与 lint 自测
 docs/                                   能力、兼容性和验收文档
 ```
 
@@ -365,6 +362,6 @@ docs/                                   能力、兼容性和验收文档
 网络改写示例需要先打开 HTTP/HTTPS 网页，在侧栏点击 `Attach active tab`，再保存规则并重新发起请求。`No tab attached` 表示尚未开始拦截，保存规则不会自动附加。已完成的响应不会被追溯修改。
 
 ```bash
-npm run build:network-example
-npm run test:network-rewrite -- --chrome /path/to/chrome-for-testing
+pnpm --filter @example/network-rewrite-extension... run build
+pnpm run test:browser -- --suite network-rewrite
 ```

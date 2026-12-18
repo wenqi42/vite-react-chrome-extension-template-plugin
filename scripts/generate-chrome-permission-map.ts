@@ -19,7 +19,7 @@ const PERMISSION_TOKEN = /^[a-zA-Z][\w]*(?:\.[a-zA-Z]\w*)*$/;
  * Reviewed decisions applied on top of the scraped "Permissions" section.
  * The plugin keys permissions by namespace, so partially permissioned APIs are
  * mapped conservatively to the permission their sensitive members need.
- * `scripts/verify-permission-map.mjs` cross-checks these against a real Chrome
+ * `tests/browser/helpers/permission-map.mjs` cross-checks these against a real Chromium
  * runtime.
  */
 const reviewedOverrides: Record<string, { permissions: string[]; reason: string }> = {

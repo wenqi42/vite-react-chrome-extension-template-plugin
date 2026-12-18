@@ -24,11 +24,6 @@ type Options = { root?: string; dist?: string; devUrl?: string; cdp?: string; ex
 const moduleName = '../doctor.js'
 const cleanup: Array<() => Promise<unknown>> = []
 afterEach(async () => { await Promise.all(cleanup.splice(0).map((close) => close())) })
-const browserCache = process.env.PLAYWRIGHT_BROWSERS_PATH || path.join(os.homedir(), process.platform === 'darwin' ? 'Library/Caches/ms-playwright' : '.cache/ms-playwright')
-const browserDirectories = await fs.readdir(browserCache).catch(() => [] as string[])
-const installedChromium = browserDirectories.filter((name) => /^chromium-\d+$/.test(name)).sort((a, b) => Number(b.slice(9)) - Number(a.slice(9)))[0]
-const localChrome = installedChromium ? path.join(browserCache, installedChromium, process.platform === 'darwin' ? `chrome-mac-${process.arch === 'arm64' ? 'arm64' : 'x64'}/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing` : 'chrome-linux64/chrome') : undefined
-const chromeForTesting = process.env.CHROME_PATH || localChrome
 
 async function diagnose(options: Options): Promise<Report> {
   const api = await import(moduleName)
@@ -530,11 +525,4 @@ describe('Extension Doctor public contract', () => {
     expect(report.checks.some((check) => check.status === 'pass' && /dev/i.test(check.id))).toBe(true)
     expect(await fs.readFile(path.join(item.dist, 'manifest.json'), 'utf8')).toBe(before)
   }, 10000)
-
-  it.skipIf(!chromeForTesting)('validates real Chrome worker registration, runtime errors, contexts and read-only cleanup', async () => {
-    const smokeModule = '../../../scripts/doctor-smoke.mjs'
-    const { runDoctorSmoke } = await import(smokeModule)
-    const report = await runDoctorSmoke(diagnose, { args: ['--chrome', chromeForTesting] })
-    expect(report.checks).toHaveLength(9)
-  }, 30000)
 })

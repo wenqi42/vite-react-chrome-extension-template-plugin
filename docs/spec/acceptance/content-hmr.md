@@ -6,7 +6,7 @@
 
 Implementer 负责插件 `dev.ts`、content runtime/lifecycle 模块、必要的 index.ts 接入和 client 子路径打包。原有源码编译、生产 IIFE、资源图、AST 权限推导保持。
 
-Verifier 负责生命周期用例、Playwright/Chrome fixture、浏览器探针与覆盖率配置。公开文档与能力矩阵由 Orchestrator 维护。
+Verifier 负责生命周期用例、Playwright Chromium fixture、浏览器探针与覆盖率配置。公开文档与能力矩阵由 Orchestrator 维护。
 
 ## 公开契约
 
@@ -25,8 +25,8 @@ Verifier 负责生命周期用例、Playwright/Chrome fixture、浏览器探针�
 6. 严格 host CSP 下分别验证两个 world，不从开发服务器加载扩展远程 JavaScript，不使用 eval 绕过 MV3 CSP。
 7. background/Manifest/共享运行输入变更按既有契约 full reload；不支持的条目有明确诊断与回退边界，不能以宿主刷新冒充原地 HMR。
 8. 生产产物不含 HMR 传输客户端、开发 endpoint、开发 host permission、开发 scripting 权限或开发 CSP。用户显式权限仍保留。生命周期的基本挂载/清理接口可正常打包使用。
-9. npm pack 后的 client 导出可被外部项目实际构建与类型检查，包不将 Node 专用模块带入浏览器。
-10. 全仓 lint/typecheck/tests 和核心覆盖率 >90% 通过，原有 reload 与 Network Rewrite 回归不新增失败；Chrome/Playwright 证据绑定最终产物并包含版本、上下文、导航次数和异常记录。
+9. 打包 tarball 后的 client 导出可被外部项目实际构建与类型检查，包不将 Node 专用模块带入浏览器。
+10. 全仓 lint/typecheck/tests 和核心覆盖率门槛（lines/functions ≥90%，statements/branches ≥85%）通过，原有 reload 与 Network Rewrite 回归不新增失败；Playwright Chromium 证据绑定最终产物并包含版本、上下文、导航次数和异常记录。
 
 失败标准：只更新 dist 而原页面不变；刷新网页或整扩展来完成纯 content 更新；重复 DOM/事件；丢失显式保留的数据；MAIN 仅构建而不运行验证；生产残留开发权限或传输代码。
 
@@ -41,7 +41,7 @@ Verifier 负责生命周期用例、Playwright/Chrome fixture、浏览器探针�
 3. 插件内置 `@babel/core` 与 `react-refresh`；优先解析项目自身的 `react-refresh`，避免与项目 React 版本不匹配。
 4. 不承诺自动清理模块级副作用：非组件代码仍需通过 `defineContentScript` 的 `onDispose`/cleanup 显式清理；使用 Fast Refresh 时 cleanup 不应卸载仍需保留 state 的 root。
 
-### 实现约束（真实 Chrome 验证得出）
+### 实现约束（真实浏览器验证得出）
 
 1. refresh preamble 必须在 react、react-dom 求值之前执行。Rollup 会先求值 chunk 内所有静态 import，因此 preamble 必须拆成独立 chunk，并由 wrapper 显式先加载。
 2. content script world 没有 DevTools hook，preamble 需要先创建最小的 `__REACT_DEVTOOLS_GLOBAL_HOOK__`，React 才会注入 renderer，refresh runtime 才能接线。
@@ -59,6 +59,6 @@ Verifier 负责生命周期用例、Playwright/Chrome fixture、浏览器探针�
 5. 未启用 HMR 的项目、非 React content script、ISOLATED 与 MAIN 两个 world 行为分别验证；严格 host CSP 下可用，不使用 eval，不从开发服务器加载扩展远程 JavaScript。
 6. 生产产物不含 refresh runtime、preamble、组件注册代码或开发传输客户端；显式用户权限保留。
 7. 语法错误或失败构建保持最后成功版本且不产生半更新；修复后恢复。
-8. 全仓 lint/typecheck/tests 通过，现有 content HMR、reload 与 Network Rewrite 回归不新增失败；Chrome 证据包含版本、world、导航次数与异常记录。
+8. 全仓 lint/typecheck/tests 通过，现有 content HMR、reload 与 Network Rewrite 回归不新增失败；Playwright Chromium 证据包含版本、world、导航次数与异常记录。
 
 失败标准：通过整扩展 reload 或宿主刷新实现组件更新；state 丢失却报告成功；出现两个 root 或重复 DOM；生产产物残留 refresh runtime；因重新注入产生顶层重复声明错误。

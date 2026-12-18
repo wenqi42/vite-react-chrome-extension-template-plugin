@@ -31,14 +31,14 @@ JavaScript 使用 ESLint recommended，TypeScript 使用 typescript-eslint recom
 
 独立验证依据[验收条件](../spec/acceptance/repository-lint.md)，检查正常源码、错误检出、目录覆盖、忽略规则及命令退出码。验证脚本会创建并清理临时源码探针，应与 lint、构建及类型检查顺序执行。
 
-当前独立验收通过：16 项 lint 行为检查通过，npm/pnpm 命令均能保留错误退出码；类型检查、原有测试和既定核心覆盖率门槛通过。本能力不改变扩展运行行为，不要求重复 Chrome/CDP 矩阵。
+当前独立验收通过：16 项 lint 行为检查通过，npm/pnpm 命令均能保留错误退出码；类型检查、原有测试和既定核心覆盖率门槛通过。本能力不改变扩展运行行为，不要求重复浏览器/CDP 矩阵。
 
 ```bash
-npm run test:lint
-npm run lint
-npm run typecheck
-npm test
-npm run test:coverage
+pnpm run test:lint
+pnpm run lint
+pnpm run typecheck
+pnpm test
+pnpm run test:coverage
 ```
 
 该配置用于仓库开发。CLI 生成项目的 ESLint 仍由 `--eslint` 独立选择。

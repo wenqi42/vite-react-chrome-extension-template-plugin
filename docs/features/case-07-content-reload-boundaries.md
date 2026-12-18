@@ -70,9 +70,9 @@ content script 模块图包含 React 时，插件内置 React Fast Refresh：组
 ## 验证
 
 ```bash
-npx vitest run packages/vite-plugin-chrome-extension/test/content-hmr.vitest.ts
-npm run test:content-hmr -- --chrome /path/to/chrome-for-testing
-npm run test:coverage
+pnpm exec vitest run packages/vite-plugin-chrome-extension/test/content-hmr.vitest.ts packages/vite-plugin-chrome-extension/test/content-hmr-core.vitest.ts
+pnpm run test:browser -- --suite content-hmr
+pnpm run test:coverage
 ```
 
-真实浏览器检查两个 world、三次更新、输入恢复、DOM/监听器/定时器清理、CSS、多标签页、严格 CSP、错误恢复、重连和完整 reload 回退。打包后还需外部项目类型检查、生产构建和基本挂载/清理验证。完整条件见 [HMR 验收标准](../spec/acceptance/content-hmr.md)。
+Playwright Chromium 浏览器回归检查两个 world、三次更新、输入恢复、DOM/监听器/定时器清理、CSS、多标签页、严格 CSP、错误恢复、重连和完整 reload 回退。打包后还需外部项目类型检查、生产构建和基本挂载/清理验证。完整条件见 [HMR 验收标准](../spec/acceptance/content-hmr.md)。

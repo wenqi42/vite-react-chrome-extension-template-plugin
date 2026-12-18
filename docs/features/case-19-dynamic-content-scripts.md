@@ -44,7 +44,7 @@ chrome.scripting.insertCSS({ target: { tabId }, files: ['../scripts/reader.css']
 - JS 字面量改写为 `scripts/<id>.js`；CSS 字面量改写为经过 Vite CSS 管线处理后的样式表路径。
 - 路径先相对调用方文件解析，再相对项目根解析；解析到 `public/` 下的文件保持原样。
 - 同一模块内的 `const`/`let`/`var` 变量以及 `script.js` 这类成员访问会被解析后再收集。
-- `.ts`、`.tsx`、`.jsx`、`.mts`、`.cts` 字面量解析不到源文件时构建报错；其它扩展名保持原样。
+- 解析不到源文件时，`.ts`、`.tsx`、`.mts`、`.cts` 等 TypeScript 源扩展名会让构建报错；`.js`/`.jsx` 等其它扩展名保持原样。
 - 同名脚本与样式表（`highlight.ts` + `highlight.css`）合并为同一个 id 的 `js` 与 `css`；不同文件产生相同 id 时构建报错。
 - 跨模块导入、函数参数、模板字符串和运行时拼接的路径无法静态收集，这类入口继续用 `contentScripts.dynamic` 声明。
 
@@ -74,9 +74,8 @@ await chrome.scripting.registerContentScripts([{
 ## 验证
 
 ```bash
-npm run test:unit -- --run packages/vite-plugin-chrome-extension/test/dynamic-scripts.vitest.ts
-npm run test:dynamic-scripts -- --chrome /path/to/chrome-for-testing
-npm run test:dynamic-scripts -- --native --chrome /path/to/chrome-for-testing
+pnpm exec vitest run packages/vite-plugin-chrome-extension/test/dynamic-scripts.vitest.ts
+pnpm run test:browser -- --suite dynamic-scripts
 ```
 
-Chrome 验收在独立配置中加载构建产物，确认 background 读取映射并注册后匹配页面获得脚本与样式、`executeScript` 注入成功，以及动态入口变化触发扩展 reload。
+Playwright Chromium 验收在独立 profile 中加载构建产物，确认 background 读取映射并注册后匹配页面获得脚本与样式、`executeScript` 注入成功，以及动态入口变化触发扩展 reload。

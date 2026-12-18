@@ -20,13 +20,13 @@ modules/content/content.css   content script 样式
 在仓库根目录执行：
 
 ```bash
-npm run build:vanilla-example
-npm run verify:extension -- --dist examples/vanilla-extension/dist --json
+pnpm --filter @example/vanilla-extension... run build
+pnpm run verify:extension -- --dist examples/vanilla-extension/dist --json
 ```
 
-单独开发：`npm run dev --workspace @example/vanilla-extension`，首次构建完成后在 `chrome://extensions` 开启开发者模式并加载 `examples/vanilla-extension/dist`。
+单独开发：`pnpm --filter @example/vanilla-extension run dev`，首次构建完成后在 `chrome://extensions` 开启开发者模式并加载 `examples/vanilla-extension/dist`。
 
-手动验收：打开扩展 popup 确认渲染并检查 worker 日志；启动任意本地 HTTP 服务（如 `npx serve`）访问 `http://localhost:<port>/`，页面右下角应出现 `Vanilla content script loaded` 徽标。
+手动验收：打开扩展 popup 确认渲染并检查 worker 日志；启动任意本地 HTTP 服务（如 `pnpm dlx serve`）访问 `http://localhost:<port>/`，页面右下角应出现 `Vanilla content script loaded` 徽标。
 
 ## 覆盖与边界
 

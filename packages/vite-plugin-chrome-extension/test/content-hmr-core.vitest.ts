@@ -24,6 +24,8 @@ function chunk(fileName: string, code = 'globalThis.fixtureRevision = 1', overri
 type FixtureManifest = {
   manifest_version: number; name: string; version: string
   content_scripts: Array<{ matches: string[]; js: string[]; world?: string; [key: string]: unknown }>
+  permissions?: string[]
+  host_permissions?: string[]
 }
 function asset(fileName: string, source: string | Uint8Array): OutputAsset {
   return { type: 'asset', fileName, source, names: [], originalFileNames: [], name: undefined, originalFileName: null, needsCodeReference: false }
@@ -152,6 +154,31 @@ describe('Content HMR preparation public contract', () => {
     expect(result.entries[0].js).toEqual([])
     expect(result.entries[0].css).toBe('body{color:red}')
     expect(result.warnings).toEqual([])
+  })
+
+  it('supports stylesheet-only registrations without a js field and merges host permissions', () => {
+    const value = manifest({ css: ['style.css'] })
+    delete (value.content_scripts[0] as { js?: string[] }).js
+    value.permissions = ['storage']
+    value.host_permissions = ['https://existing.example/*']
+    const result = prepare(value, { 'style.css': asset('style.css', 'body{color:red}') })
+    expect(result.warnings).toEqual([])
+    expect(result.entries).toHaveLength(1)
+    expect(result.entries[0].js).toEqual([])
+    expect(result.manifest.permissions).toEqual(['storage', 'scripting'])
+    expect(result.manifest.host_permissions).toEqual(['https://existing.example/*', 'https://example.com/*'])
+  })
+
+  it('visits shared chunk dependencies once when collecting content CSS', () => {
+    const output: OutputBundle = {
+      'content.js': chunk('content.js', 'globalThis.content = 1', { imports: ['shared.js'] }),
+      'shared.js': chunk('shared.js', 'globalThis.shared = 1', { isEntry: false, viteMetadata: { importedCss: new Set(['shared.css']) } }),
+      'shared.css': asset('shared.css', 'body{color:red}'),
+    }
+    const result = prepare(manifest({ js: ['content.js', 'shared.js'] }), output)
+    expect(result.warnings).toEqual([])
+    expect(result.entries).toHaveLength(1)
+    expect(result.entries[0].css.match(/body\{color:red\}/g)).toHaveLength(1)
   })
 
   it('keeps dynamic JavaScript references local and reads public JavaScript as a legacy fallback', async () => {
@@ -414,6 +441,50 @@ describe('Content HMR generated worker public Chrome API', () => {
     fixture.removed[0]?.(404)
     expect(fixture.injected).toEqual([])
     expect(fixture.inserted).toEqual([])
+  })
+
+  it('skips malformed match patterns and malformed document URLs without stopping other tabs', async () => {
+    const fixture = runtimeFixture({
+      1: [{ frameId: 0, url: 'not-a-valid-url', hash: null }],
+      2: [{ frameId: 0, url: 'https://example.com/page', hash: null }],
+    })
+    const badPattern = runtimeEntry({ id: 'invalid-pattern', matches: ['not a pattern'], css: '' })
+    await createContentHmrRuntime([badPattern])([badPattern])
+    expect(fixture.injected).toEqual([])
+    const badUrl = runtimeEntry({ id: 'invalid-url', matches: ['https://example.com/*'], css: '' })
+    await createContentHmrRuntime([badUrl])([badUrl])
+    expect(fixture.injected.map(call => call.target.tabId)).toEqual([2])
+  })
+
+  it('matches the declared scheme and wildcard hosts precisely', async () => {
+    const fixture = runtimeFixture({
+      1: [{ frameId: 0, url: 'http://example.com/path', hash: null }],
+      2: [{ frameId: 0, url: 'https://sub.example.com/path', hash: null }],
+      3: [{ frameId: 0, url: 'https://example.com.evil.test/path', hash: null }],
+    })
+    const httpOnly = runtimeEntry({ id: 'http-only', matches: ['http://example.com/*'], css: '' })
+    await createContentHmrRuntime([httpOnly])([httpOnly])
+    expect(fixture.injected.map(call => call.target.tabId)).toEqual([1])
+    const wildcardHost = runtimeEntry({ id: 'wildcard-host', matches: ['https://*.example.com/*'], css: '' })
+    await createContentHmrRuntime([wildcardHost])([wildcardHost])
+    expect(fixture.injected.map(call => call.target.tabId)).toEqual([1, 2])
+  })
+
+  it('ignores ready messages for unknown entries and non-allFrames subframes', async () => {
+    const fixture = runtimeFixture({
+      1: [{ frameId: 1, documentId: 'sub', url: 'https://example.com/', hash: null }],
+    })
+    const entry = runtimeEntry({ css: '' })
+    createContentHmrRuntime([entry])
+    const responses: unknown[] = []
+    const sender = { tab: { id: 1 }, frameId: 1 }
+    fixture.messages[0]({ type: 'chrome-extension:content-script-ready', id: 'unknown-entry' }, sender, (response: unknown) => { responses.push(response) })
+    fixture.messages[0]({ type: 'chrome-extension:content-script-ready', id: entry.id }, sender, (response: unknown) => { responses.push(response) })
+    await new Promise(resolve => setTimeout(resolve, 10))
+    expect(fixture.injected).toEqual([])
+    expect(fixture.inserted).toEqual([])
+    expect(responses).toHaveLength(2)
+    for (const response of responses) expect(response).toEqual({ ok: true })
   })
 
   it('covers optional content registration fields and absent CSS metadata', () => {

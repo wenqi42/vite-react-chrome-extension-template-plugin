@@ -4,17 +4,17 @@
 
 ## Pipeline
 
-- `node scripts/acceptance.mjs --list --json` 返回 `{ cases: [...] }`。
+- `node tests/acceptance/acceptance.mjs --list --json` 返回 `{ cases: [...] }`。
 - Case 字段：`id`、`style: 'css' | 'less' | 'sass'`、`eslint: boolean`、`prettier: boolean`、`viteMajor: 5 | 6 | 7`。
-- 执行参数：`--case <id>`、`--chrome <path>`、`--keep`、`--report <path>`。无 case 筛选为完整矩阵。
+- 执行参数：`--case <id>`、`--keep`、`--report <path>`；浏览器固定使用 Playwright 管理的 Chromium。无 case 筛选为完整矩阵。
 - 报告至少含 `status` 与 `cases`，每项有 `id`、`status`、`failedStage`、`stages: [{ name, status, command, exitCode }]`。
-- 独立浏览器探针 `verifyExtensionInChrome({ dist, chrome, evidenceDir })` 由 Verifier 维护。
+- 独立浏览器探针 `verifyExtensionInChrome({ dist, evidenceDir })` 由 Verifier 维护。
 - 模板示例消息：`chrome.runtime.sendMessage({ type: 'PING' })` 返回 `{ pong: true }`。
 
-`scripts/acceptance-core.mjs` 的可测试公开函数：
+`tests/acceptance/acceptance-core.mjs` 的可测试公开函数：
 
 - `createMatrix(): Case[]`
-- `parseArguments(args, environment = process.env)` 返回 `{ cases, chrome, keep, list, json, report?, selected }`；无效参数抛出可读 Error，`CHROME_PATH` 是 chrome 备用配置。
+- `parseArguments(args)` 返回 `{ cases, keep, list, json, report?, selected }`；无效参数抛出可读 Error。
 - `hashFile(filename): Promise<string>` 返回 SHA256。
 - `identifyArtifact(directory): Promise<{ sha256, files: [{ path, sha256 }] }>`；路径相对目录、使用 POSIX 分隔符并稳定排序。
 - `overallStatus(cases): 'PASS' | 'FAIL'`；仅非空且全 PASS 的集合返回 PASS。

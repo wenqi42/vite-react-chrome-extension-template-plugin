@@ -46,7 +46,7 @@ jobs:
         with:
           node-version: 24
       - id: cases
-        run: node scripts/acceptance.mjs --list --json | node --input-type=module -e 'let text=""; for await (const chunk of process.stdin) text+=chunk; const fs=await import("node:fs"); fs.appendFileSync(process.env.GITHUB_OUTPUT, `cases=${JSON.stringify(JSON.parse(text).cases)}\n`)'
+        run: node tests/acceptance/acceptance.mjs --list --json | node --input-type=module -e 'let text=""; for await (const chunk of process.stdin) text+=chunk; const fs=await import("node:fs"); fs.appendFileSync(process.env.GITHUB_OUTPUT, `cases=${JSON.stringify(JSON.parse(text).cases)}\n`)'
   generated-project:
     needs: [quality, matrix]
     runs-on: ubuntu-latest
@@ -64,11 +64,8 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - uses: browser-actions/setup-chrome@v2
-        id: chrome
-        with:
-          chrome-version: stable
-      - run: pnpm run test:acceptance -- --case "${{ matrix.case.id }}" --chrome "${{ steps.chrome.outputs.chrome-path }}" --report ".cache/acceptance/${{ matrix.case.id }}.json"
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm run test:acceptance -- --case "${{ matrix.case.id }}" --report ".cache/acceptance/${{ matrix.case.id }}.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -77,8 +74,6 @@ jobs:
   browser-regressions:
     needs: quality
     runs-on: ubuntu-latest
-    env:
-      TMPDIR: ${{ runner.temp }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -89,29 +84,12 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - uses: browser-actions/setup-chrome@v2
-        id: chrome
-        with:
-          chrome-version: stable
-      - run: pnpm run build
+      - run: pnpm exec playwright install --with-deps chromium
       - run: mkdir -p .cache/browser-regressions
-      - id: client-package
+      - run: xvfb-run -a pnpm run test:browser -- --keep 2>&1 | tee .cache/browser-regressions/browser.log
         env:
-          PACK_DIRECTORY: ${{ github.workspace }}/.cache/browser-regressions/packages
-        run: |
-          mkdir -p "$PACK_DIRECTORY"
-          pnpm --filter @vite-react-chrome-extension/plugin pack --out "$PACK_DIRECTORY/plugin.tgz"
-          printf 'tarball=%s\n' "$PACK_DIRECTORY/plugin.tgz" >> "$GITHUB_OUTPUT"
-      - run: xvfb-run -a pnpm run test:doctor -- --chrome "${{ steps.chrome.outputs.chrome-path }}" --pack --keep 2>&1 | tee .cache/browser-regressions/doctor.log
-        if: ${{ !cancelled() }}
-      - run: xvfb-run -a pnpm run test:content-client-package -- --tarball "${{ steps.client-package.outputs.tarball }}" --chrome "${{ steps.chrome.outputs.chrome-path }}" --evidence .cache/content-client-package 2>&1 | tee .cache/browser-regressions/content-client-package.log
-        if: ${{ !cancelled() }}
-      - run: xvfb-run -a pnpm run test:content-hmr -- --chrome "${{ steps.chrome.outputs.chrome-path }}" --evidence .cache/content-hmr 2>&1 | tee .cache/browser-regressions/content-hmr.log
-        if: ${{ !cancelled() }}
-      - run: xvfb-run -a pnpm run test:dev-reload -- --chrome "${{ steps.chrome.outputs.chrome-path }}" --keep 2>&1 | tee .cache/browser-regressions/dev-reload.log
-        if: ${{ !cancelled() }}
-      - run: xvfb-run -a pnpm run test:network-rewrite -- --chrome "${{ steps.chrome.outputs.chrome-path }}" --keep 2>&1 | tee .cache/browser-regressions/network-rewrite.log
-        if: ${{ !cancelled() }}
+          # Keep dev-reload evidence under runner.temp for the artifact glob below.
+          TMPDIR: ${{ runner.temp }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

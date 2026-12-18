@@ -6,7 +6,7 @@
 
 Implementer 负责插件 `index.ts` 的入口注入、产物处理与映射输出，`dev.ts` 的运行输入指纹，以及必要的类型与文档。原有静态 `content_scripts`、WAR、权限推导、生产产物规则保持不变。
 
-允许实现范围：`packages/vite-plugin-chrome-extension/`、`scripts/`、根 `package.json` scripts、公开文档与能力矩阵。
+允许实现范围：`packages/vite-plugin-chrome-extension/`、`tests/browser/`、根 `package.json` scripts、公开文档与能力矩阵。
 
 ## 公开契约
 
@@ -20,7 +20,7 @@ Implementer 负责插件 `index.ts` 的入口注入、产物处理与映射输�
 
 ## 运行时验收
 
-1. 真实 Chrome 中，background 读取映射文件并 `chrome.scripting.registerContentScripts` 后，匹配的宿主页面获得脚本效果与 `css` 样式；不匹配的页面不受影响。
+1. Playwright Chromium 中，background 读取映射文件并 `chrome.scripting.registerContentScripts` 后，匹配的宿主页面获得脚本效果与 `css` 样式；不匹配的页面不受影响。
 2. `chrome.scripting.executeScript({ files })` 使用映射中的 `js` 可以一次性注入成功，脚本无顶层 `import` 报错。
 3. 动态入口引用本地依赖与 CSS 时，依赖被打进单文件或进入 WAR，页面中不出现缺失资源错误。
 4. `vite dev` 下修改动态入口触发完整扩展 reload（注册在 reload 后由 background 重新建立），不被当作原地 HMR；修改静态 content script 仍按现有契约更新。
@@ -43,7 +43,7 @@ Implementer 负责插件 `index.ts` 的入口注入、产物处理与映射输�
 
 ### 运行时验收
 
-1. 真实 Chrome 中，仅使用原生 `chrome.scripting.registerContentScripts` 的项目在匹配页面获得脚本效果与样式；`executeScript({ files })` 注入成功。
+1. Playwright Chromium 中，仅使用原生 `chrome.scripting.registerContentScripts` 的项目在匹配页面获得脚本效果与样式；`executeScript({ files })` 注入成功。
 2. 原生 `css` 字面量指向的样式经过 Vite CSS 管线处理后注入，产物中可读到处理后的样式表。
 3. 未被收集的字面量（变量、public 文件）不产生构建错误，也不改变运行时行为。
 4. 全仓 lint/typecheck/tests 通过；已有动态入口配置路径与静态 content script 回归不新增失败。

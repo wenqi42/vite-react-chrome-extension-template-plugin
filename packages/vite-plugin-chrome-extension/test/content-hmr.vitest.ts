@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineContentScript } from '../client.js'
 
 // These tests use only the documented client API. No dev-server internals or
@@ -258,6 +258,31 @@ describe('Content Script HMR public lifecycle', () => {
     expect(newMount).toBe(0)
     stops.push(await defineContentScript(id, () => { newMount++ }))
     expect(newMount).toBe(1)
+  })
+
+  it('aggregates multiple cleanup failures into one rejected disposal', async () => {
+    const id = identity()
+    const stop = await defineContentScript(id, ({ onDispose }) => {
+      onDispose(() => { throw new Error('first cleanup failed') })
+      onDispose(() => { throw new Error('second cleanup failed') })
+    })
+    stops.push(stop)
+    const failure = await stop().then(() => undefined, (error: unknown) => error)
+    expect(failure).toBeInstanceOf(AggregateError)
+    const errors = (failure as AggregateError).errors as Error[]
+    expect(errors.map(error => error.message)).toEqual(['first cleanup failed', 'second cleanup failed'])
+  })
+
+  it('invokes the development React Refresh runtime after a successful mount', async () => {
+    const refresh = vi.fn()
+    vi.stubGlobal('__chromeExtensionRefreshRuntime', { performReactRefresh: refresh })
+    try {
+      const stop = await defineContentScript(identity(), () => {})
+      stops.push(stop)
+      expect(refresh).toHaveBeenCalledOnce()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('attempts all registered cleanups after an asynchronous setup rejection', async () => {

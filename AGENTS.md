@@ -11,6 +11,7 @@ This repository contains a Vite plugin, a project generator, examples and AI int
 - `packages/create-chrome-extension/template/`: generated React + TypeScript project.
 - `packages/skills/`: distributable AI instructions; these are documentation sources, not runtime packages.
 - `examples/`: build and runtime fixtures.
+- `tests/`: browser regression suites in `tests/browser/`, generated-project acceptance in `tests/acceptance/` and the lint self-test in `tests/lint/`.
 
 ## Stable contracts
 
@@ -29,32 +30,32 @@ This repository contains a Vite plugin, a project generator, examples and AI int
 Run from the repository root:
 
 ```bash
-npm run lint
-npm run typecheck
-npm test
-npm run test:coverage
-npm run build:example
-npm run build:vanilla-example
-npm run build:network-example
-npm run verify:extension -- --dist <dist>
-npm run site:check
-npm run site:build
+pnpm run lint
+pnpm run typecheck
+pnpm test
+pnpm run test:coverage
+pnpm --filter @example/basic-extension... run build
+pnpm --filter @example/vanilla-extension... run build
+pnpm --filter @example/network-rewrite-extension... run build
+pnpm run verify:extension -- --dist <dist>
+pnpm run check:site
+pnpm run build:site
 ```
 
-For development reload, use Chrome for Testing with Developer mode enabled:
+For browser regression, install the Playwright-managed Chromium once:
 
 ```bash
-npm run test:dev-reload -- --chrome <chrome-for-testing>
-npm run test:content-hmr -- --chrome <chrome-for-testing>
-npm run test:react-refresh -- --chrome <chrome-for-testing>
-npm run test:dynamic-scripts -- --chrome <chrome-for-testing>
-npm run test:dynamic-scripts -- --native --chrome <chrome-for-testing>
-npm run test:doctor -- --chrome <chrome-for-testing>
-npm run verify:permission-map -- --chrome <chrome-for-testing>
-npm run test:acceptance -- --chrome <chrome-for-testing>
+pnpm exec playwright install chromium
 ```
 
-Browser acceptance scripts need Node.js 22+ and Chrome for Testing; the plugin, CLI and static Doctor checks support Node.js 18+.
+Then run the browser suites and generated-project acceptance:
+
+```bash
+pnpm run test:browser
+pnpm run test:acceptance
+```
+
+`test:browser` runs every suite in `tests/browser`; pass `--suite <name>` for one and `--list` to list them. Browser test suites need Node.js 22+ and Playwright Chromium; the plugin, CLI and static Doctor checks support Node.js 18+. No local Chrome installation is required. On a fresh Linux machine, use `pnpm exec playwright install --with-deps chromium`.
 
 `test:acceptance` without `--case` runs all 36 style/tool/Vite combinations from packed artifacts in external projects. A selected case is focused evidence only. Include `client.ts`, `content-hmr.ts`, `doctor.ts` and acceptance planning in core coverage; do not hide new runtime logic behind an old module's coverage result. Diagnostic provenance describes active build modules, and host permissions remain manual except development-only permissions explicitly needed by the enabled update layer.
 

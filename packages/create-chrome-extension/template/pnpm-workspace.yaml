@@ -1,0 +1,3 @@
+# Allow esbuild's install script, which Vite uses during install and build.
+allowBuilds:
+  esbuild: true

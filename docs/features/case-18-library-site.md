@@ -7,7 +7,7 @@
 页面结构：
 
 - 首页 `/`：首屏标题与创建命令、构建管线示意（你写的 → 插件做的 → 浏览器拿到的）、「为什么用它」六条亮点、四步快速开始、12 项功能卡片，以及结尾的开始使用区。
-- 功能页 `/features/`：13 个小节，每节讲一项功能（解决什么问题、怎么写、注意事项），结尾列出目前还没有的能力。
+- 功能页 `/features/`：中英文各 13 个小节，每节讲一项功能（解决什么问题、怎么写、注意事项），结尾列出目前还没有的能力。
 - 使用指南 `/guide/`：快速开始、安装与接入、CLI 参数、项目结构、插件配置项、开发时会发生什么、content script 原地更新、运行时注入脚本、权限、检查产物与常见现象。
 
 每个页面都有中英文两个静态路由（`/`、`/en/`，`/features/`、`/en/features/`，`/guide/`、`/en/guide/`），头部语言切换保持当前页面，`head` 中输出 `canonical` 与 `hreflang`。文案集中在 `site/src/content/`，组件只负责渲染。
@@ -23,24 +23,24 @@
 ## 使用
 
 ```bash
-npm run site:dev
-npm run site:check
-npm run site:build
+pnpm run dev:site
+pnpm run check:site
+pnpm run build:site
 ```
 
-`site:build` 输出静态站点，可部署到任意静态托管服务；路由使用目录式 URL（`/features/`、`/en/`）。
+`build:site` 输出静态站点，可部署到任意静态托管服务；路由使用目录式 URL（`/features/`、`/en/`）。
 
 ## 验收
 
 ```bash
-npm run site:check
-npm run site:build
+pnpm run check:site
+pnpm run build:site
 ```
 
 浏览器验收需要确认：三个页面在中英文下都能渲染，语言切换保持当前页面，命令块可以复制并显示已复制状态，入场动效结束后没有残留隐藏元素，窄屏无横向溢出，控制台没有脚本错误，字体实际加载（`document.fonts`）。
 
 ## 边界
 
-- 站点只描述使用者需要的能力和真实用法，不列仓库内部的验收脚本；仓库状态仍以 `docs/acceptance-matrix.md` 为准。
+- 站点只描述使用者需要的能力和真实用法，不列仓库内部的验收命令；仓库状态仍以 `docs/acceptance-matrix.md` 为准。
 - 站点是静态文档页，不加载扩展产物，也不代表扩展运行时验收。
 - 动效是渐进增强：脚本未运行或用户关闭动效时，页面仍然完整可读。

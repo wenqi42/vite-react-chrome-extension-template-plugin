@@ -233,7 +233,7 @@ export const features: Record<Lang, DocsContent> = {
         id: 'reload',
         code: '08',
         title: '开发自动更新',
-        summary: '`npm run dev` 会持续构建扩展，并根据改动范围决定刷新页面还是重载扩展。',
+        summary: '`pnpm run dev` 会持续构建扩展，并根据改动范围决定刷新页面还是重载扩展。',
         blocks: [
           {
             kind: 'list',
@@ -304,9 +304,9 @@ export const features: Record<Lang, DocsContent> = {
             kind: 'commands',
             label: '三种用法',
             lines: [
-              'npx chrome-extension-doctor --dist dist --json',
-              'npx chrome-extension-doctor --dist dist --dev-url http://localhost:5173',
-              'npx chrome-extension-doctor --cdp http://localhost:9222 --extension-id <id>',
+              'pnpm exec chrome-extension-doctor --dist dist --json',
+              'pnpm exec chrome-extension-doctor --dist dist --dev-url http://localhost:5173',
+              'pnpm exec chrome-extension-doctor --cdp http://localhost:9222 --extension-id <id>',
             ],
           },
           {
@@ -331,7 +331,7 @@ export const features: Record<Lang, DocsContent> = {
           {
             kind: 'commands',
             label: '创建项目',
-            lines: ['npx @vite-react-chrome-extension/template create my-extension --eslint --prettier --tailwind --css'],
+            lines: ['pnpm dlx @vite-react-chrome-extension/template create my-extension --eslint --prettier --tailwind --css'],
           },
           {
             kind: 'list',
@@ -343,7 +343,25 @@ export const features: Record<Lang, DocsContent> = {
           },
         ],
         limits: ['不带参数时 CLI 会逐项询问；脚本里跑请把选择都写成参数。'],
-      }
+      },
+      {
+        id: 'not-supported',
+        code: '13',
+        title: '还没有的能力',
+        summary: '明确列出当前边界，避免把计划当成现有能力。',
+        blocks: [
+          {
+            kind: 'list',
+            items: [
+              '扩展页面保留状态的 HMR。',
+              '运行时注入脚本的原地更新（当前会重载扩展）。',
+              '非 React 框架的 Fast Refresh。',
+              'Firefox 目标。',
+              '完整的 Chrome Manifest schema 校验。',
+            ],
+          },
+        ],
+      },
     ],
   },
   en: {
@@ -509,7 +527,7 @@ export const features: Record<Lang, DocsContent> = {
         id: 'reload',
         code: '08',
         title: 'Development updates',
-        summary: '`npm run dev` keeps building the extension and decides whether to refresh pages or reload the extension based on what changed.',
+        summary: '`pnpm run dev` keeps building the extension and decides whether to refresh pages or reload the extension based on what changed.',
         blocks: [
           {
             kind: 'list',
@@ -580,9 +598,9 @@ export const features: Record<Lang, DocsContent> = {
             kind: 'commands',
             label: 'Three ways to run it',
             lines: [
-              'npx chrome-extension-doctor --dist dist --json',
-              'npx chrome-extension-doctor --dist dist --dev-url http://localhost:5173',
-              'npx chrome-extension-doctor --cdp http://localhost:9222 --extension-id <id>',
+              'pnpm exec chrome-extension-doctor --dist dist --json',
+              'pnpm exec chrome-extension-doctor --dist dist --dev-url http://localhost:5173',
+              'pnpm exec chrome-extension-doctor --cdp http://localhost:9222 --extension-id <id>',
             ],
           },
           {
@@ -607,7 +625,7 @@ export const features: Record<Lang, DocsContent> = {
           {
             kind: 'commands',
             label: 'Create a project',
-            lines: ['npx @vite-react-chrome-extension/template create my-extension --eslint --prettier --tailwind --css'],
+            lines: ['pnpm dlx @vite-react-chrome-extension/template create my-extension --eslint --prettier --tailwind --css'],
           },
           {
             kind: 'list',

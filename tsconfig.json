@@ -8,6 +8,5 @@
     "esModuleInterop": true,
     "noEmitOnError": true
   },
-  "files": [],
   "references": []
 }

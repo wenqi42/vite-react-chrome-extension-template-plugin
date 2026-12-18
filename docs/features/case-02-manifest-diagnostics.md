@@ -34,8 +34,8 @@ chromeExtension({
 ## 验证
 
 ```bash
-npm run typecheck --workspace @vite-react-chrome-extension/plugin
-npx vitest run packages/vite-plugin-chrome-extension/test/plugin.vitest.ts
+pnpm --filter @vite-react-chrome-extension/plugin run typecheck
+pnpm exec vitest run packages/vite-plugin-chrome-extension/test/plugin.vitest.ts
 ```
 
 Chrome 完整 schema 仍由 Chrome 加载阶段最终判定；本 case 只覆盖常用字段和本地引用，不能替代 Chrome 对未知字段、权限上下文和商店规则的校验。

@@ -7,7 +7,7 @@
 | 模块 | 能力 |
 | --- | --- |
 | Vite plugin | Manifest V3、页面发现、background/content source entry、动态 content script、权限推导、WAR、Tailwind 和开发 reload |
-| CLI/template | React + TypeScript 模板、popup/options/sidepanel/devtools/background、`_locales` i18n、CSS/Less/Sass、可选 Tailwind/ESLint/Prettier |
+| CLI/template | React + TypeScript 模板、交互式创建与样式选择菜单、popup/options/sidepanel/devtools/background、`_locales` i18n、CSS/Less/Sass、可选 Tailwind/ESLint/Prettier |
 | AI guides | 插件接入、模板创建、构建验证和运行时验收指南 |
 | Site | Astro 中英文双语文档站点：首页、能力页与使用指南，说明能力、用法、边界与验证命令 |
 
@@ -20,16 +20,16 @@
 - content script source entry 编译为 standalone IIFE；可关闭 standalone 模式交给项目自行管理。
 - CSS、静态资源和动态 chunk 的 WAR 自动收集与用户配置合并。
 - `defineDynamicResource` 动态资源占位符。
-- Babel AST 权限推导、显式权限合并、未知 namespace warning 和 `autoPermissions: false`；映射覆盖全部已文档化 namespace，空数组表示已确认无需权限，并可用 `npm run verify:permission-map` 在真实 Chrome 中交叉验证。
+- Babel AST 权限推导、显式权限合并、未知 namespace warning 和 `autoPermissions: false`；映射覆盖全部已文档化 namespace，空数组表示已确认无需权限，并可用浏览器套件 `permission-map` 在 Playwright Chromium 中交叉验证。
 - Tailwind CSS 4 集成（`@tailwindcss/postcss` 为可选 peer 依赖）和独立 PostCSS 配置支持。
 - `manifest.icons` / `action.default_icon` 的 SVG 引用构建期 warning。
 - `vite dev` 构建到暂存目录，成功后原子发布并自动 reload；content script 可显式 opt-in 原地 HMR，content 模块图含 React 时内置 React Fast Refresh。
 - `contentScripts.dynamic` 声明运行时注入的脚本入口，插件同时从原生 `chrome.scripting` 调用中自动收集：稳定文件名、standalone 输出、映射文件与 WAR。
 - React 与原生 DOM 示例，以及 CLI 的 CSS/Less/Sass、ESLint/Prettier 组合。
 - 模板包含 popup/options/sidepanel/devtools 四个页面模块与 `_locales`（en、zh_CN）i18n 文案。
-- 网络改写示例：side panel 规则管理、当前标签页主动 debugger 附加、响应 header/body 改写，带命中和失败反馈及独立 Chrome/CDP 验收。
-- Extension Doctor：静态、权限来源、开发服务和真实 Chrome 诊断。
-- 打包与生成项目自动验收：36 组合 × Vite 5/6/7 的安装、构建、产物校验与 Chrome 加载。
+- 网络改写示例：side panel 规则管理、当前标签页主动 debugger 附加、响应 header/body 改写，带命中和失败反馈及独立 Playwright Chromium/CDP 验收。
+- Extension Doctor：静态、权限来源、开发服务和真实浏览器诊断。
+- 打包与生成项目自动验收：CSS/Less/Sass × ESLint/Prettier × Vite 5/6/7 共 36 组合的安装、构建、产物校验与 Playwright Chromium 加载。
 
 ## 开发 reload 契约
 
@@ -54,7 +54,7 @@
 6. Vite 8 / Rolldown 支持与验收矩阵扩展。
 7. 将网络改写示例扩展为请求阶段改写和更细粒度的响应类型策略。
 
-每个后续能力都需要同步 API 类型、测试、模板验证、公开文档和 Chrome runtime 证据后再标记为支持。
+每个后续能力都需要同步 API 类型、测试、模板验证、公开文档和浏览器 runtime 证据后再标记为支持。
 
 ## 相关文档
 

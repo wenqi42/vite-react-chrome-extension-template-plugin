@@ -4,9 +4,29 @@ import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { createInterface, type Interface } from 'node:readline'
+import { confirm, input, select } from '@inquirer/prompts'
 
 const [, , command, ...args] = process.argv
 const templateDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../template')
+const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY)
+type Style = 'css' | 'less' | 'sass'
+
+function projectNameError(name: string) {
+  return !/^[a-z0-9][a-z0-9._-]*$/.test(name) ||
+    name.length > 214 ||
+    ['node_modules', 'favicon.ico'].includes(name)
+    ? 'Project name must be a lowercase npm name (letters, numbers, dots, hyphens or underscores).'
+    : undefined
+}
+
+function projectName(value: string) {
+  return path.basename(path.resolve(process.cwd(), value || 'my-chrome-extension'))
+}
+
+function isPromptCancellation(error: unknown) {
+  return error instanceof Error &&
+    ['ExitPromptError', 'CancelPromptError', 'AbortPromptError'].includes(error.name)
+}
 
 async function main() {
   if (command === '--help' || command === '-h') {
@@ -38,36 +58,65 @@ async function main() {
     if (answer.done) throw new Error('Input ended; creation cancelled. Supply a directory and explicit tool flags for non-interactive use.')
     return answer.value.trim()
   }
+  async function askProjectName() {
+    if (!interactive) {
+      return await ask('Project name (my-chrome-extension): ') || 'my-chrome-extension'
+    }
+    const answer = await input({
+      message: 'Project name',
+      default: 'my-chrome-extension',
+      validate(value) {
+        return projectNameError(projectName(value)) || true
+      },
+    })
+    return answer.trim() || 'my-chrome-extension'
+  }
   try {
-    const projectArg = positional[0] || await ask('Project name (my-chrome-extension): ') || 'my-chrome-extension'
+    if (interactive) console.log('\nCreate a Chrome Manifest V3 extension with Vite\n')
+    const projectArg = positional[0] || await askProjectName()
     const targetDir = path.resolve(process.cwd(), projectArg)
     const name = path.basename(targetDir)
-    if (!/^[a-z0-9][a-z0-9._-]*$/.test(name) || name.length > 214 || ['node_modules', 'favicon.ico'].includes(name)) {
-      throw new Error('Project name must be a lowercase npm name (letters, numbers, dots, hyphens or underscores).')
-    }
+    const invalidName = projectNameError(name)
+    if (invalidName) throw new Error(invalidName)
     if (fs.existsSync(targetDir) && (!fs.statSync(targetDir).isDirectory() || fs.readdirSync(targetDir).length > 0)) {
       throw new Error(`Target directory is not empty or is not a directory: ${targetDir}`)
     }
-    async function choose(tool: string) {
+    async function choose(tool: 'eslint' | 'prettier') {
       if (flags.has(`--${tool}`)) return true
       if (flags.has(`--no-${tool}`)) return false
+      const label = tool === 'eslint' ? 'ESLint' : 'Prettier'
+      if (interactive) return confirm({ message: `Enable ${label}?`, default: false })
       while (true) {
-        const answer = (await ask(`Enable ${tool === 'eslint' ? 'ESLint' : 'Prettier'}? (y/N): `)).toLowerCase()
+        const answer = (await ask(`Enable ${label}? (y/N): `)).toLowerCase()
         if (['', 'n', 'no'].includes(answer)) return false
         if (['y', 'yes'].includes(answer)) return true
         console.log('Please enter y or n.')
       }
     }
-    async function chooseStyle() {
+    async function chooseStyle(): Promise<Style> {
+      const styleFlag = styleFlags[0]?.slice(2) as Style | undefined
+      if (styleFlag) return styleFlag
+      if (interactive) {
+        return select<Style>({
+          message: 'Stylesheet format',
+          choices: [
+            { name: 'CSS', value: 'css', description: 'Plain CSS' },
+            { name: 'Less', value: 'less', description: 'Less preprocessor' },
+            { name: 'Sass', value: 'sass', description: 'Indented Sass syntax' },
+          ],
+          default: 'css',
+        })
+      }
       while (true) {
         const answer = (await ask('Stylesheet format? (css/less/sass, default css): ')).toLowerCase()
-        if (['', 'css', 'less', 'sass'].includes(answer)) return answer || 'css'
+        if (['', 'css', 'less', 'sass'].includes(answer)) return (answer || 'css') as Style
         console.log('Please enter css, less or sass.')
       }
     }
     async function chooseTailwind() {
       if (flags.has('--tailwind')) return true
       if (flags.has('--no-tailwind')) return false
+      if (interactive) return confirm({ message: 'Enable Tailwind CSS?', default: true })
       while (true) {
         const answer = (await ask('Enable Tailwind CSS? (Y/n): ')).toLowerCase()
         if (['', 'y', 'yes'].includes(answer)) return true
@@ -78,7 +127,7 @@ async function main() {
     const eslint = await choose('eslint')
     const prettier = await choose('prettier')
     const tailwind = await chooseTailwind()
-    const style = styleFlags[0]?.slice(2) || await chooseStyle()
+    const style = await chooseStyle()
     fs.mkdirSync(targetDir, { recursive: true })
     fs.cpSync(templateDir, targetDir, { recursive: true })
     const packageJsonPath = path.join(targetDir, 'package.json')
@@ -129,18 +178,23 @@ async function main() {
       packageJson.scripts.format = 'prettier --write .'
       packageJson.scripts['format:check'] = 'prettier --check .'
       fs.copyFileSync(path.join(optionalDir, 'prettier.json'), path.join(targetDir, '.prettierrc.json'))
-      fs.writeFileSync(path.join(targetDir, '.prettierignore'), 'node_modules\ndist\npackage-lock.json\n')
+      fs.writeFileSync(path.join(targetDir, '.prettierignore'), 'node_modules\ndist\npackage-lock.json\npnpm-lock.yaml\n')
     }
     fs.writeFileSync(path.join(targetDir, '.gitignore'), 'node_modules\ndist\n*.local\n')
     fs.writeFileSync(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`)
     console.log(`\nCreated ${name} at ${targetDir}`)
-    console.log(`\nNext steps:\n\n  cd ${JSON.stringify(projectArg)}\n  npm install\n  npm run dev\n  npm run build\n`)
+    console.log(`\nNext steps:\n\n  cd ${JSON.stringify(projectArg)}\n  pnpm install\n  pnpm run dev\n  pnpm run build\n`)
   } finally {
     rl?.close()
   }
 }
 
-main().catch(error => {
-  console.error(error.message)
+main().catch((error: unknown) => {
+  if (isPromptCancellation(error)) {
+    console.log('\nCreation cancelled.')
+    process.exitCode = 1
+    return
+  }
+  console.error(error instanceof Error ? error.message : String(error))
   process.exitCode = 1
 })

@@ -4,7 +4,7 @@
 
 | 模块 | 允许实现范围 | 失败标准与验收 |
 | --- | --- | --- |
-| 自动验收流水线 | scripts/acceptance*.mjs、CI workflows、根 scripts、必要 CLI/模板修复 | [验收标准](acceptance/acceptance-pipeline.md) |
+| 自动验收流水线 | tests/acceptance/acceptance*.mjs、CI workflows、根 scripts、必要 CLI/模板修复 | [验收标准](acceptance/acceptance-pipeline.md) |
 | Doctor | 插件 doctor/诊断模块、AST 来源报告、打包入口 | [验收标准](acceptance/extension-doctor.md) |
 | Content HMR | 插件 dev/content runtime/client 与必要入口接入 | [验收标准](acceptance/content-hmr.md) |
 

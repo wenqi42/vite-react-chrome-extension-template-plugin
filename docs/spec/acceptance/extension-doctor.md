@@ -1,6 +1,6 @@
 # Extension Doctor
 
-验证路径：A。独立 Verifier 先依据公开 CLI 与报告契约编写失败用例，再实现；真实 Chrome 与开发服务器诊断另做 E2E。
+验证路径：A。独立 Verifier 先依据公开 CLI 与报告契约编写失败用例，再实现；真实浏览器与开发服务器诊断另做 E2E。
 
 ## 范围与所有权
 
@@ -24,7 +24,7 @@ Verifier 负责测试、测试 fixture、诊断场景和覆盖率配置。公开
 4. 开发服务可达时诊断 revision/building/error、连接信息与输出目录；不可达、构建失败或目录不一致有明确错误和提示，网络请求有超时。
 5. 可连接 Chrome 时识别指定扩展及实际 worker/page 上下文，报告加载/注册/运行错误和 CSP 问题；扩展未加载、worker 注册失败、CDP 不可达不能报告通过。未请求运行时诊断时清楚标记未执行。
 6. 诊断不修改项目、Manifest、权限、Chrome 配置或已有标签页；只清理自己创建的临时诊断资源。
-7. npm pack 后在外部项目实际执行该 bin，类型声明、exports、files 与依赖完整；文本/JSON 两种输出与退出码一致。
-8. 全仓门禁通过，新增核心逻辑覆盖率 >90%；Verifier 逐项报告真实静态、开发服务、Chrome 和打包入口证据。
+7. 打包 tarball 后在外部项目实际执行该 bin，类型声明、exports、files 与依赖完整；文本/JSON 两种输出与退出码一致。
+8. 全仓门禁通过，新增核心逻辑满足覆盖率门槛（lines/functions ≥90%，statements/branches ≥85%）；Verifier 逐项报告真实静态、开发服务、浏览器和打包入口证据。
 
-失败标准：仅转发旧 verifier 却声称具备开发/运行诊断；把候选源码扫描当活跃构建来源；无背景 worker 一律报错；诊断失败仍 `ok: true`；缺少真实 Chrome/外部打包入口验证。
+失败标准：仅转发旧 verifier 却声称具备开发/运行诊断；把候选源码扫描当活跃构建来源；无背景 worker 一律报错；诊断失败仍 `ok: true`；缺少真实浏览器/外部打包入口验证。

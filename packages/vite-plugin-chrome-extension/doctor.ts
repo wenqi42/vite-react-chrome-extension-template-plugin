@@ -293,7 +293,7 @@ export async function diagnoseExtension(options: DoctorOptions = {}): Promise<Do
         report.checks.push({ id: "contexts", status: contexts.length ? "pass" : "skipped", message: `Chrome ${browser.product}: ${contexts.map((context: any) => `${context.type} ${context.url}`).join(", ") || "No active extension contexts; extension inventory inspected."}` });
       }
     } catch (error) {
-      issue("CDP_UNAVAILABLE", "error", `Chrome CDP diagnostics failed: ${errorMessage(error)}`, "Launch Chrome for Testing with remote debugging, verify --cdp and --extension-id, and use Node.js 22+.");
+      issue("CDP_UNAVAILABLE", "error", `Chrome CDP diagnostics failed: ${errorMessage(error)}`, "Launch Chrome or Chromium with remote debugging, verify --cdp and --extension-id, and use Node.js 22+.");
     } finally {
       if (cdp) {
         for (const sessionId of sessions) await cdp.send("Target.detachFromTarget", { sessionId }).catch(() => {});

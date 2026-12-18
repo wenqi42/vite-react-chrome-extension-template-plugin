@@ -1,6 +1,6 @@
 # CASE-04：WAR 资源图和 `web_accessible_resources`
 
-状态：现有（静态 bundle 资源图已验证；host 页面加载资源需 CDP 验收）。
+状态：现有（静态 bundle 资源图已验证；host 页面实际资源加载需浏览器运行时验收）。
 
 ## 用户场景
 
@@ -41,16 +41,16 @@
 - `public/` 中的资源可作为用户声明的合法引用；其他不存在的资源在真实 bundle 中
   会给出字段定位错误。
 - 资源图收集不推断 host permission；host 权限仍须在 manifest 中显式声明。
-- 只有静态 build 通过不代表 host 页面可加载，必须用 unpacked extension + CDP 检查
-  网络请求和页面控制台。
+- 只有静态 build 通过不代表 host 页面可加载，必须在 unpacked extension 中用
+  Playwright Chromium/CDP 检查网络请求和页面控制台。
 
 ## 验证
 
 ```bash
-npm run typecheck
-npm run test:unit -- --run packages/vite-plugin-chrome-extension/test/plugin.vitest.ts
-npm run test:coverage
+pnpm run typecheck
+pnpm exec vitest run packages/vite-plugin-chrome-extension/test/plugin.vitest.ts
+pnpm run test:coverage
 ```
 
-测试覆盖 CSS、静态资源、动态 chunk、用户 WAR、去重、匹配分组和稳定排序。CDP
+测试覆盖 CSS、静态资源、动态 chunk、用户 WAR、去重、匹配分组和稳定排序。浏览器
 验收应在真实扩展中打开匹配 host 页面并确认资源请求没有 404。

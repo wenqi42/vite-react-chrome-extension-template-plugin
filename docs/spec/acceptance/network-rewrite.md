@@ -2,11 +2,11 @@
 
 范围：`examples/network-rewrite-extension` 的标签页附加、响应改写、沙箱脚本与状态反馈。使用本仓库插件生成产物。
 
-允许实现修改：该示例目录；如需新增验证命令，可修改根目录 `package.json` 的 scripts 和 `scripts/`。禁止扩大至插件 API 或生成器重构。
+允许实现修改：该示例目录；如需新增验证命令，可修改根目录 `package.json` 的 scripts 和 `tests/browser/`。禁止扩大至插件 API 或生成器重构。
 
 ## 成功标准
 
-1. 独立 Chrome for Testing 配置加载构建产物，扩展 worker、侧栏页面、offscreen document 和 sandbox iframe 能正常运行。
+1. 独立 Playwright Chromium 配置加载构建产物，扩展 worker、侧栏页面、offscreen document 和 sandbox iframe 能正常运行。
 2. 未附加时明确提示不能拦截；保存规则不能显示成已开始拦截。附加普通 HTTP/HTTPS 标签页后显示准确状态，拒绝受限制页面并显示可理解的错误。
 3. 附加后新发起的匹配 Fetch/XHR 响应中，Header 脚本可增加、删除、修改 header；Body 脚本可修改 UTF-8 文本及 JSON。页面实际收到修改结果，不以编辑器内容或 mock 代替。
 4. 不匹配或禁用规则保留原始响应。Detach 后请求恢复原始响应。
@@ -39,4 +39,4 @@
 
 ## 验收报告
 
-独立 Verifier 给出 PASS、FAIL 或 BLOCKED，并提供命令、Chrome 版本、实际响应断言和已观察的运行时上下文。浏览器功能限制和未覆盖边界应明确列出。
+独立 Verifier 给出 PASS、FAIL 或 BLOCKED，并提供命令、浏览器版本、实际响应断言和已观察的运行时上下文。浏览器功能限制和未覆盖边界应明确列出。

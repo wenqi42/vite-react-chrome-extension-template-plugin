@@ -1,6 +1,6 @@
 # CASE-14：Network rewrite sidebar
 
-状态：构建、产物检查、39 项示例回归和独立 Chrome/CDP 30 项运行时检查通过；契约见[验收标准](../spec/acceptance/network-rewrite.md)。
+状态：构建、产物检查、39 项示例回归和独立 Playwright Chromium/CDP 30 项运行时检查通过；契约见[验收标准](../spec/acceptance/network-rewrite.md)。
 
 ## 示例位置
 
@@ -14,15 +14,15 @@
 - 脚本返回字符串，或返回 `{ body, headers }`；
 - 规则保存到 `chrome.storage.local`。
 
-图标是 `public/icon-{16,32,48,128}.png`，`icons` 和 `action.default_icon` 直接引用这些 PNG。Chrome 只加载栅格格式的 manifest 图标（实测 Chrome for Testing 151 对 SVG 引用静默回退为首字母图标且无报错），插件构建和 `verify:extension` 都会对 `.svg` 图标引用给出 warning。
+图标是 `public/icon-{16,32,48,128}.png`，`icons` 和 `action.default_icon` 直接引用这些 PNG。Chrome 只加载栅格格式的 manifest 图标（实测 Chrome 151 对 SVG 引用静默回退为首字母图标且无报错），插件构建和 `verify:extension` 都会对 `.svg` 图标引用给出 warning。
 
 ## 构建
 
 ```bash
-npm run build:network-example
-npm run verify:extension -- --dist examples/network-rewrite-extension/dist --json
-npm test --workspace @example/network-rewrite-extension
-npm run test:network-rewrite -- --chrome /path/to/chrome-for-testing --headed --keep
+pnpm --filter @example/network-rewrite-extension... run build
+pnpm run verify:extension -- --dist examples/network-rewrite-extension/dist --json
+pnpm --filter @example/network-rewrite-extension run test
+pnpm run test:browser -- --headed --keep --suite network-rewrite
 ```
 
 在 Chrome `chrome://extensions` 开启开发者模式并加载 `examples/network-rewrite-extension/dist`。打开需要调试的 HTTP/HTTPS 网页，点击扩展图标打开侧栏。
@@ -80,7 +80,7 @@ return headers.filter(header => header.name.toLowerCase() !== 'x-remove-me')
 
 ## 运行时验证范围
 
-CDP 验收在独立 Chrome for Testing 配置中加载构建产物，确认真实 `SIDE_PANEL`、worker、offscreen document 和 sandbox iframe 上下文，并断言页面实际收到的 Fetch/XHR 响应，包括：
+CDP 验收在独立 Playwright Chromium 配置中加载构建产物，确认真实 `SIDE_PANEL`、worker、offscreen document 和 sandbox iframe 上下文，并断言页面实际收到的 Fetch/XHR 响应，包括：
 
 - Header 新增、修改、删除，UTF-8 文本、JSON、异步脚本和 gzip 响应改写；
 - 不匹配及禁用规则放行，Header-only 二进制字节保真；

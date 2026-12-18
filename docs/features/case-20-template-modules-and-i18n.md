@@ -12,6 +12,10 @@
 
 页面由插件的 `modules/*/index.html` 约定发现，Manifest 自动声明 `action.default_popup`、`options_ui.page`、`side_panel.default_path` 和 `devtools_page`；模板 Manifest 声明 `sidePanel` 权限。删除某个模块目录即可移除对应入口。
 
+## CLI 创建
+
+CLI 支持用 `--eslint/--no-eslint`、`--prettier/--no-prettier`、`--tailwind/--no-tailwind` 和 `--css/--less/--sass` 显式指定选项。未提供目录时会询问项目名；未提供可选工具或样式选项时，交互式终端会用确认提示和方向键选择菜单补齐对应选择。取消或输入结束不会写入项目文件；非交互场景应显式传入全部选择。
+
 ## 样式
 
 CLI 的 `--css` / `--less` / `--sass` 对四个页面模块统一生效：样式文件后缀、TSX 的 import 路径都会同步调整。`--no-tailwind` 时四个模块的样式表替换为普通样式表（`.sass` 使用缩进语法），并从依赖中移除 `tailwindcss` 与 `@tailwindcss/postcss`。
@@ -38,8 +42,8 @@ const text = (key: string, fallback: string) =>
 ## 验证
 
 ```bash
-npm test --workspace @vite-react-chrome-extension/template
-npm run test:acceptance -- --case <id> --chrome /path/to/chrome-for-testing
+pnpm --filter @vite-react-chrome-extension/template run test
+pnpm run test:acceptance -- --case <id>
 ```
 
 生成项目的浏览器验收会加载扩展、确认四个页面都渲染出内容、`manifest.default_locale` 与 `_locales/en/messages.json` 存在，以及 `chrome.i18n.getMessage('extName')` 返回项目名。

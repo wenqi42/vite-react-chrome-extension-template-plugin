@@ -10,11 +10,11 @@ Use the CLI package for new projects. Confirm the destination, style format and 
 ## Published package
 
 ```bash
-npx @vite-react-chrome-extension/template create my-extension --eslint --prettier --css
+pnpm dlx @vite-react-chrome-extension/template create my-extension --eslint --prettier --css
 cd my-extension
-npm install
-npm run typecheck
-npm run build
+pnpm install
+pnpm run typecheck
+pnpm run build
 ```
 
 The `create` command accepts a directory and these independent flags:
@@ -44,46 +44,46 @@ In a separate empty directory:
 ```bash
 pnpm dlx <repo>/.cache/template.tgz create my-extension --eslint --no-prettier --tailwind --css
 cd my-extension
-npm install --save-exact <repo>/.cache/plugin.tgz
+pnpm add -D --save-exact <repo>/.cache/plugin.tgz
 ```
 
 Replace `<repo>` with the repository's absolute path. Use the packed tarballs instead of publishing for local verification, and do not commit machine-specific paths.
 
 ## Generated project
 
-The template includes four self-contained page modules (`modules/popup`, `modules/options`, `modules/sidepanel`, `modules/devtools`), a `modules/background/background.ts` worker, `public/_locales/en` and `public/_locales/zh_CN` message catalogs, `@types/chrome`, TypeScript checks and Vite scripts. The Manifest declares `default_locale: 'en'` with `__MSG_extName__` / `__MSG_extDescription__` and the `sidePanel` permission; the CLI writes the project name into both catalogs. Pages read copy with `chrome.i18n.getMessage` and fall back to built-in English text. Tailwind CSS 4 is included by default; `--no-tailwind` removes `tailwindcss` and `@tailwindcss/postcss`, sets `tailwind: false` in the generated Vite config and ships a plain stylesheet, so the utility classes in the template components no longer apply. ESLint, Prettier and the selected stylesheet preprocessor are added only when requested, and the stylesheet choice applies to all four page modules. Page stylesheets are named after their module (`assets/css/popup.css` and so on), and deleting a module directory removes the corresponding Manifest entry.
+The template includes four self-contained page modules (`modules/popup`, `modules/options`, `modules/sidepanel`, `modules/devtools`), a `modules/background/background.ts` worker, `public/_locales/en` and `public/_locales/zh_CN` message catalogs, `@types/chrome`, TypeScript checks and Vite scripts. The Manifest declares `default_locale: 'en'` with `__MSG_extName__` / `__MSG_extDescription__` and the `sidePanel` permission; the CLI writes the project name into both catalogs. Pages read copy with `chrome.i18n.getMessage` and fall back to built-in English text. The generated `pnpm-workspace.yaml` allows esbuild's install script so `pnpm install` works without manual build approval. Tailwind CSS 4 is included by default; `--no-tailwind` removes `tailwindcss` and `@tailwindcss/postcss`, sets `tailwind: false` in the generated Vite config and ships a plain stylesheet, so the utility classes in the template components no longer apply. ESLint, Prettier and the selected stylesheet preprocessor are added only when requested, and the stylesheet choice applies to all four page modules. Page stylesheets are named after their module (`assets/css/popup.css` and so on), and deleting a module directory removes the corresponding Manifest entry.
 
 Run the tools that exist in the generated project:
 
 ```bash
-npm run typecheck
-npm run build
-npm run lint              # when ESLint was selected
-npm run format:check      # when Prettier was selected
-npm run verify:extension -- --dist dist
+pnpm run typecheck
+pnpm run build
+pnpm run lint              # when ESLint was selected
+pnpm run format:check      # when Prettier was selected
+pnpm run verify:extension -- --dist dist
 ```
 
 ## Development reload
 
-Run `npm run dev`, wait for the first successful extension build, enable Developer mode in `chrome://extensions` and load `dist`. Page-only edits refresh extension pages. Worker, content-script or Manifest edits reload the extension and close existing extension pages; reopen them to inspect the new output. Refresh matching host pages after content-script edits. `liveReload: false` keeps ordinary Vite preview only.
+Run `pnpm run dev`, wait for the first successful extension build, enable Developer mode in `chrome://extensions` and load `dist`. Page-only edits refresh extension pages. Worker, content-script or Manifest edits reload the extension and close existing extension pages; reopen them to inspect the new output. Refresh matching host pages after content-script edits. `liveReload: false` keeps ordinary Vite preview only.
 
 That is the template's default behavior. The template ships no content script; add one through `contentScripts` before discussing content updates. If the user needs in-place content updates, enable `contentScripts: { hmr: true }` and use the plugin client lifecycle to dispose old side effects and explicitly preserve data. When that content-script module graph includes React, React Fast Refresh is built in: components update in place with hooks state preserved, and a container keeps a single React root. Consult the plugin skill's content HMR guidance; do not promise automatic state preservation for an arbitrary existing script, for non-React frameworks or for extension pages.
 
-For browser evidence use Chrome for Testing and the repository smoke scripts (Node.js 22+):
+For browser evidence use the repository browser regression suite with Playwright Chromium (Node.js 22+):
 
 ```bash
-npm run test:dev-reload -- --chrome /path/to/chrome-for-testing
-npm run test:content-hmr -- --chrome /path/to/chrome-for-testing
-npm run test:react-refresh -- --chrome /path/to/chrome-for-testing
-npm run test:acceptance -- --chrome /path/to/chrome-for-testing
+pnpm exec playwright install chromium
+pnpm run test:browser
 ```
 
-Do not describe HTTP rendering as Chrome runtime validation. Report the generated project path, selected tools, exact checks, browser version and any content-script or MAIN-world limitation.
+Use `--suite <name>` for a focused suite and `--list` to list suites. No local Chrome installation is required.
+
+Do not describe HTTP rendering as browser runtime validation. Report the generated project path, selected tools, exact checks, browser version and any content-script or MAIN-world limitation.
 
 ## Packaged template matrix
 
-For repository template changes, use `npm run test:acceptance -- --list --json` to inspect the CSS/Less/Sass × ESLint × Prettier × Vite 5/6/7 matrix. Run without `--case` for all 36 combinations; `--case <id>` gives focused evidence only.
+For repository template changes, use `pnpm run test:acceptance -- --list --json` to inspect the CSS/Less/Sass × ESLint × Prettier × Vite 5/6/7 matrix. Run without `--case` for all 36 combinations; `--case <id>` gives focused evidence only.
 
-The runner packs CLI/plugin artifacts, installs generated projects outside the repository, runs only selected tools, verifies local references, and loads extensions in Chrome. Pass `--chrome /path/to/chrome-for-testing`, optionally `--report <path>` and `--keep`. Inspect final case count, stage exit codes, artifact hashes and browser evidence before claiming full acceptance.
+The runner packs CLI/plugin artifacts, installs generated projects outside the repository, runs only selected tools, verifies local references, and loads extensions in Playwright Chromium. Optionally pass `--report <path>` and `--keep`. Inspect final case count, stage exit codes, artifact hashes and browser evidence before claiming full acceptance.
 
-For a generated project's build problems, `npx chrome-extension-doctor --dist dist --json` reports common Manifest/resource/CSP issues and permission provenance. Add `--dev-url` for dev diagnostics; Chrome checks are explicitly requested with `--cdp` and `--extension-id`, requiring Node.js 22+.
+For a generated project's build problems, `pnpm exec chrome-extension-doctor --dist dist --json` reports common Manifest/resource/CSP issues and permission provenance. Add `--dev-url` for dev diagnostics; Chrome checks are explicitly requested with `--cdp` and `--extension-id`, requiring Node.js 22+.

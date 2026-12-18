@@ -36,20 +36,20 @@ helper 会把 source entry 纳入 Vite/Rollup，默认产出 `background.js`，�
 运行方式：
 
 ```bash
-npm run build:example
-npm run verify:extension -- --dist examples/basic-extension/dist
-npm run verify:extension -- --dist examples/basic-extension/dist --json
+pnpm --filter @example/basic-extension... run build
+pnpm run verify:extension -- --dist examples/basic-extension/dist
+pnpm run verify:extension -- --dist examples/basic-extension/dist --json
 ```
 
-verifier 返回非零状态时可直接用于 CI。它不启动 Chrome；Chrome service worker 注册和 console/network 错误属于 CASE-10 的 CDP 验收范围。
+verifier 返回非零状态时可直接用于 CI。它不启动浏览器；service worker 注册和 console/network 错误属于 CASE-10 的浏览器/CDP 验收范围。
 
 CASE-05 focused checks:
 
 ```bash
-npm run test:unit -- --run packages/vite-plugin-chrome-extension/test/plugin.vitest.ts
-npm run typecheck --workspace @vite-react-chrome-extension/plugin
+pnpm exec vitest run packages/vite-plugin-chrome-extension/test/plugin.vitest.ts
+pnpm --filter @vite-react-chrome-extension/plugin run typecheck
 ```
 
 测试覆盖 helper 返回值、source entry 注入、稳定 `entryFileNames` 和生成 Manifest 的
-`background.service_worker` 回写；verifier 与 CDP 仍分别检查最终磁盘文件和 Chrome
-runtime 注册。
+`background.service_worker` 回写；verifier 与浏览器回归/CDP 仍分别检查最终磁盘文件和
+运行时注册。

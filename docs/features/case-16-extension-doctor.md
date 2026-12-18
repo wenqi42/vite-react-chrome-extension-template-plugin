@@ -7,17 +7,18 @@
 安装插件后，可以在扩展项目中运行：
 
 ```bash
-npx chrome-extension-doctor --dist dist
-npx chrome-extension-doctor --dist dist --json
+pnpm exec chrome-extension-doctor --dist dist
+pnpm exec chrome-extension-doctor --dist dist --json
 ```
 
-仓库维护者使用：
+仓库维护者使用（先构建插件和示例）：
 
 ```bash
-npm run doctor -- --dist examples/basic-extension/dist --json
+pnpm run build
+pnpm --filter @example/basic-extension exec chrome-extension-doctor --dist dist --json
 ```
 
-`--root` 指定项目目录，`--dist` 相对于该目录解析。静态与开发服务检查需要 Node.js 18+；Chrome CDP 诊断需要 Node.js 22+ 的内置 WebSocket。
+`--root` 指定项目目录，`--dist` 相对于该目录解析。静态与开发服务检查需要 Node.js 18+；Chrome/Chromium CDP 诊断需要 Node.js 22+ 的内置 WebSocket。
 
 ## 检查范围
 
@@ -25,22 +26,22 @@ npm run doctor -- --dist examples/basic-extension/dist --json
 - HTML、JavaScript 静态导入、worker/content script、CSS 中可确定的本地引用。
 - 构建产物中的权限，以及插件生成的权限来源证据。
 - 可选的开发服务状态：revision、building、错误、连接地址与输出目录。
-- 可选的 Chrome 扩展加载、worker/page 上下文、注册错误和运行时错误。
+- 可选的 Chrome/Chromium 扩展加载、worker/page 上下文、注册错误和运行时错误。
 
 ```bash
-npx chrome-extension-doctor \
+pnpm exec chrome-extension-doctor \
   --dist dist \
   --dev-url http://localhost:5173 \
   --json
 
-npx chrome-extension-doctor \
+pnpm exec chrome-extension-doctor \
   --dist dist \
   --cdp http://localhost:9222 \
   --extension-id aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
   --json
 ```
 
-使用 `--timeout-ms` 调整请求超时。CDP 检查连接到已启动且开放远程调试的 Chrome，不代替加载 unpacked 扩展。Doctor 不修改项目、权限、Chrome 配置或已有标签页；它会关闭自己创建的诊断标签页。
+使用 `--timeout-ms` 调整请求超时。CDP 检查连接到已启动且开放远程调试的 Chrome/Chromium，不代替加载 unpacked 扩展。Doctor 不修改项目、权限、Chrome 配置或已有标签页；它会关闭自己创建的诊断标签页。
 
 ## 报告与退出码
 
@@ -50,12 +51,12 @@ JSON 包含 `ok`、`issues`、`checks` 和 `permissions`。每个 issue 包含�
 
 ## 限制与验证
 
-无法静态确定的运行时 URL、任意脚本生成的路径和完整 Chrome schema 不在静态诊断保证范围内。无活动 worker 时，Doctor 不会把声明了 background 的扩展判定为运行时通过；可先在 Chrome 扩展管理页唤醒并检查 worker 后重新诊断。诊断反映当前构建目录和浏览器状态，不是持续监控。
+无法静态确定的运行时 URL、任意脚本生成的路径和完整 Chrome schema 不在静态诊断保证范围内。无活动 worker 时，Doctor 不会把声明了 background 的扩展判定为运行时通过；可先在 Chrome/Chromium 扩展管理页唤醒并检查 worker 后重新诊断。诊断反映当前构建目录和浏览器状态，不是持续监控。
 
 ```bash
-npx vitest run packages/vite-plugin-chrome-extension/test/doctor.vitest.ts
-node scripts/doctor-smoke.mjs --chrome /path/to/chrome-for-testing
-npm run test:coverage
+pnpm exec vitest run packages/vite-plugin-chrome-extension/test/doctor.vitest.ts
+pnpm run test:browser -- --suite doctor
+pnpm run test:coverage
 ```
 
 具体准出条件见 [Doctor 验收标准](../spec/acceptance/extension-doctor.md)，支持状态见 [能力矩阵](../acceptance-matrix.md)。

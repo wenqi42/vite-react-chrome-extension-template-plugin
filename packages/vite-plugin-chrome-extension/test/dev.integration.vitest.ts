@@ -81,6 +81,43 @@ it('CASE-06 publishes only successful builds, protects public workers and reject
   }
 }, 30000)
 
+it('CASE-06 ignores duplicate watcher builds whose extension output is unchanged', async () => {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'extension-dev-noop-')))
+  await fs.writeFile(path.join(root, 'popup.html'), '<body><script type="module" src="./popup.ts"></script></body>')
+  const popupSource = 'document.body.dataset.version = "one";'
+  await fs.writeFile(path.join(root, 'popup.ts'), popupSource)
+  await fs.mkdir(path.join(root, 'public'))
+  await fs.writeFile(path.join(root, 'public/background.js'), 'globalThis.workerReady = true;')
+  let builds = 0
+  const server = await createServer({
+    configFile: false, root, logLevel: 'silent', server: { host: '127.0.0.1', port: 0 },
+    plugins: [
+      extension({
+        pages: false, tailwind: false, background: 'background.js',
+        manifest: { name: 'No-op regression fixture', version: '1.0.0', action: { default_popup: 'popup.html' } },
+      }),
+      { name: 'duplicate-build-counter', writeBundle() { builds += 1 } },
+    ],
+  })
+  try {
+    await server.listen()
+    const address = server.httpServer!.address()
+    if (!address || typeof address === 'string') throw new Error('Expected TCP server')
+    const status = async (): Promise<any> => (await fetch(`http://127.0.0.1:${address.port}/__chrome_extension_dev_status__`)).json()
+    await waitFor(async () => (await status()).revision === 1, 'initial no-op fixture build')
+    await new Promise(resolve => setTimeout(resolve, 100))
+    const initialBuilds = builds
+    await fs.writeFile(path.join(root, 'popup.ts'), popupSource)
+    await waitFor(async () => builds > initialBuilds, 'duplicate watcher build')
+    await new Promise(resolve => setTimeout(resolve, 200))
+    expect((await status()).revision).toBe(1)
+    expect((await status()).error).toBeNull()
+  } finally {
+    await server.close()
+    await fs.rm(root, { recursive: true, force: true })
+  }
+}, 30000)
+
 it('CASE-06 loads custom public worker/content files and publicDir false rejects stale copies', async () => {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'extension-dev-custom-public-')))
   await fs.mkdir(path.join(root, 'static'))

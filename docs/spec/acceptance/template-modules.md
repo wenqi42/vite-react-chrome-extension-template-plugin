@@ -1,6 +1,6 @@
 # 模板页面入口与 i18n
 
-范围：CLI 模板（`packages/create-chrome-extension/template`）、`bin/create.ts` 的样式与语言文件处理、`scripts/acceptance-browser.mjs` 的生成项目探针。插件页面发现与 Manifest 映射保持不变。
+范围：CLI 模板（`packages/create-chrome-extension/template`）、`bin/create.ts` 的样式与语言文件处理、`tests/acceptance/acceptance-browser.mjs` 的生成项目探针。插件页面发现与 Manifest 映射保持不变。
 
 ## 公开契约
 
@@ -13,7 +13,7 @@
 
 ## 运行时验收
 
-1. 生成项目在真实 Chrome 中加载，没有 Manifest 或本地化错误；popup、options、sidepanel、devtools 四个页面都渲染出非空内容。
+1. 生成项目在 Playwright Chromium 中加载，没有 Manifest 或本地化错误；popup、options、sidepanel、devtools 四个页面都渲染出非空内容。
 2. dist 中存在 `_locales/en/messages.json` 与 `_locales/zh_CN/messages.json`；`manifest.default_locale` 为 `en`；页面内 `chrome.i18n.getMessage('extName')` 返回项目名。
 3. 样式后缀与 `--no-tailwind` 的组合能完成构建，产物校验 `issues` 为空。
 4. 现有 36 组合验收流水线不新增失败；全仓 lint/typecheck/tests 通过。

@@ -24,6 +24,7 @@ const projectTree = `my-extension
 │  └─ background/   background.ts
 ├─ public/_locales/{en,zh_CN}/messages.json
 ├─ vite.config.ts
+├─ pnpm-workspace.yaml
 └─ package.json`
 
 const templateConfig = `export default defineConfig({
@@ -109,10 +110,10 @@ export const guide: Record<Lang, DocsContent> = {
             kind: 'commands',
             label: '创建并运行',
             lines: [
-              'npx @vite-react-chrome-extension/template create my-extension --eslint --prettier',
+              'pnpm dlx @vite-react-chrome-extension/template create my-extension --eslint --prettier',
               'cd my-extension',
-              'npm install',
-              'npm run dev',
+              'pnpm install',
+              'pnpm run dev',
             ],
           },
           {
@@ -120,7 +121,7 @@ export const guide: Record<Lang, DocsContent> = {
             items: [
               '等第一次构建完成，在 `chrome://extensions` 打开开发者模式，加载 `dist`。',
               '改页面、background 或 content script，扩展会按改动范围刷新页面或重载。',
-              '生产构建用 `npm run build`。',
+              '生产构建用 `pnpm run build`。',
             ],
           },
         ],
@@ -133,9 +134,34 @@ export const guide: Record<Lang, DocsContent> = {
         summary: '生成新项目，或者把插件接进已有的 Vite 项目。',
         blocks: [
           { kind: 'text', text: '生成新项目：' },
-          { kind: 'commands', lines: ['npx @vite-react-chrome-extension/template create my-extension --eslint --prettier'] },
+          { kind: 'commands', lines: ['pnpm dlx @vite-react-chrome-extension/template create my-extension --eslint --prettier'] },
           { kind: 'text', text: '接进已有的 Vite 项目：' },
           { kind: 'code', filename: 'vite.config.ts', code: existingProject },
+          { kind: 'text', text: '插件尚未发布时，可以本地打包验证：' },
+          {
+            kind: 'commands',
+            label: '仓库根目录',
+            lines: [
+              'pnpm install',
+              'pnpm run build',
+              'pnpm --filter @vite-react-chrome-extension/template pack --out .cache/template.tgz',
+              'pnpm --filter @vite-react-chrome-extension/plugin pack --out .cache/plugin.tgz',
+            ],
+          },
+          {
+            kind: 'commands',
+            label: '仓库外的空目录',
+            lines: [
+              'pnpm dlx <repo>/.cache/template.tgz create my-extension --eslint --prettier',
+              'cd my-extension',
+              'pnpm add -D --save-exact <repo>/.cache/plugin.tgz',
+              'pnpm run build',
+            ],
+          },
+          {
+            kind: 'text',
+            text: '`<repo>` 是仓库的绝对路径。打包产物只用于本地验证，不要把机器相关路径提交到项目里。',
+          },
         ],
       },
       {
@@ -178,6 +204,7 @@ export const guide: Record<Lang, DocsContent> = {
             items: [
               '`modules/*/index.html` 由插件自动发现并写进 Manifest。',
               '`public/_locales` 提供中英文文案，Chrome 在运行时解析 `__MSG_*__` 占位符。',
+              '`pnpm-workspace.yaml` 预先允许 esbuild 的安装脚本，`pnpm install` 不需要手动批准。',
               '样式表按模块命名，多个页面不会互相覆盖。',
             ],
           },
@@ -303,8 +330,8 @@ export const guide: Record<Lang, DocsContent> = {
             kind: 'commands',
             label: '静态检查与体检',
             lines: [
-              'npm run verify:extension -- --dist dist',
-              'npx chrome-extension-doctor --dist dist --json',
+              'pnpm run verify:extension -- --dist dist',
+              'pnpm exec chrome-extension-doctor --dist dist --json',
             ],
           },
           {
@@ -359,10 +386,10 @@ export const guide: Record<Lang, DocsContent> = {
             kind: 'commands',
             label: 'Create and run',
             lines: [
-              'npx @vite-react-chrome-extension/template create my-extension --eslint --prettier',
+              'pnpm dlx @vite-react-chrome-extension/template create my-extension --eslint --prettier',
               'cd my-extension',
-              'npm install',
-              'npm run dev',
+              'pnpm install',
+              'pnpm run dev',
             ],
           },
           {
@@ -370,7 +397,7 @@ export const guide: Record<Lang, DocsContent> = {
             items: [
               'Wait for the first build, enable Developer mode in `chrome://extensions` and load `dist`.',
               'Edit a page, the background worker or a content script and the extension refreshes pages or reloads according to the change.',
-              'Use `npm run build` for production output.',
+              'Use `pnpm run build` for production output.',
             ],
           },
         ],
@@ -383,32 +410,36 @@ export const guide: Record<Lang, DocsContent> = {
         summary: 'Generate a new project, or add the plugin to an existing Vite project.',
         blocks: [
           { kind: 'text', text: 'Generate a new project:' },
-          { kind: 'commands', lines: ['npx @vite-react-chrome-extension/template create my-extension --eslint --prettier'] },
+          { kind: 'commands', lines: ['pnpm dlx @vite-react-chrome-extension/template create my-extension --eslint --prettier'] },
           { kind: 'text', text: 'Add it to an existing Vite project:' },
           { kind: 'code', filename: 'vite.config.ts', code: existingProject },
-          { kind: 'text', text: 'Before the plugin is published to npm, verify it locally with a link:' },
+          { kind: 'text', text: 'Before the plugin is published, verify it locally from packed tarballs:' },
           {
             kind: 'commands',
             label: 'In the repository root',
             lines: [
-              'npm install',
-              'npm run build',
-              'npm link --workspace @vite-react-chrome-extension/template --workspace @vite-react-chrome-extension/plugin',
+              'pnpm install',
+              'pnpm run build',
+              'pnpm --filter @vite-react-chrome-extension/template pack --out .cache/template.tgz',
+              'pnpm --filter @vite-react-chrome-extension/plugin pack --out .cache/plugin.tgz',
             ],
           },
           {
             kind: 'commands',
             label: 'In another empty directory',
             lines: [
-              '@vite-react-chrome-extension/template create my-extension --eslint --prettier',
+              'pnpm dlx <repo>/.cache/template.tgz create my-extension --eslint --prettier',
               'cd my-extension',
-              'npm link @vite-react-chrome-extension/plugin --save',
-              'npm install',
+              'pnpm add -D --save-exact <repo>/.cache/plugin.tgz',
+              'pnpm run build',
             ],
+          },
+          {
+            kind: 'text',
+            text: '`<repo>` is the absolute path to this repository. Packed tarballs are for local verification only; never commit machine-specific paths into a project.',
           },
         ],
         limits: [
-          '`npm link` is for local verification only; never commit absolute machine paths into a project.',
           'Keep your existing Vite plugins and inputs when integrating, and add `@types/chrome` to `compilerOptions.types`.',
         ],
       },
@@ -452,6 +483,7 @@ export const guide: Record<Lang, DocsContent> = {
             items: [
               '`modules/*/index.html` is discovered automatically and written into the Manifest.',
               '`public/_locales` provides Chinese and English copy, and Chrome resolves `__MSG_*__` placeholders at runtime.',
+              '`pnpm-workspace.yaml` allows esbuild\'s install script, so `pnpm install` works without manual build approval.',
               'Stylesheets are named after their module, so pages never overwrite each other.',
             ],
           },
@@ -577,8 +609,8 @@ export const guide: Record<Lang, DocsContent> = {
             kind: 'commands',
             label: 'Static check and checkup',
             lines: [
-              'npm run verify:extension -- --dist dist',
-              'npx chrome-extension-doctor --dist dist --json',
+              'pnpm run verify:extension -- --dist dist',
+              'pnpm exec chrome-extension-doctor --dist dist --json',
             ],
           },
           {

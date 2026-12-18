@@ -59,13 +59,13 @@ Scripts injected at runtime with `chrome.scripting` are collected automatically:
 
 ## Permissions
 
-Permission inference parses `chrome.*` and `browser.*` member expressions with Babel AST and reads the checked-in permission map, which covers every documented namespace; an empty array means the namespace was reviewed and needs no permission, so only genuinely unknown namespaces warn. It does not infer host patterns, `activeTab` or context-dependent permissions. Explicit permissions are deduplicated and merged. Set `autoPermissions: false` for complete manual control. Native messaging methods still require explicit `nativeMessaging`. Regenerate the map with `npm run generate:permissions` and cross-check it against a real Chrome runtime with `npm run verify:permission-map -- --chrome /path/to/chrome-for-testing`.
+Permission inference parses `chrome.*` and `browser.*` member expressions with Babel AST and reads the checked-in permission map, which covers every documented namespace; an empty array means the namespace was reviewed and needs no permission, so only genuinely unknown namespaces warn. It does not infer host patterns, `activeTab` or context-dependent permissions. Explicit permissions are deduplicated and merged. Set `autoPermissions: false` for complete manual control. Native messaging methods still require explicit `nativeMessaging`. Regenerate the map with `pnpm run generate:permissions` and cross-check it against the Playwright Chromium runtime with `pnpm run test:browser -- --suite permission-map`.
 
 Build output includes `chrome-extension-diagnostics.json`, with explicit permissions and inference sources from participating build modules. Keep it alongside the artifact when diagnosing permission provenance. Missing provenance is unknown, not evidence that every permission was explicitly configured.
 
 ## Doctor
 
-Use the installed plugin's `npx chrome-extension-doctor --dist dist --json` for common Manifest/CSP/resource diagnostics. Use `--root` for a different project root, `--dev-url` for development status and output-directory consistency, or `--cdp <endpoint> --extension-id <id>` for the already loaded Chrome extension and actual worker/page errors. Static/dev checks require Node.js 18+; CDP requires Node.js 22+.
+Use the installed plugin's `pnpm exec chrome-extension-doctor --dist dist --json` for common Manifest/CSP/resource diagnostics. Use `--root` for a different project root, `--dev-url` for development status and output-directory consistency, or `--cdp <endpoint> --extension-id <id>` for the already loaded Chrome extension and actual worker/page errors. Static/dev checks require Node.js 18+; CDP requires Node.js 22+.
 
 Read `ok`, issue `code`/`hint` and individual check status; skipped runtime checks do not prove Chrome success. Errors return a nonzero exit code. Doctor does not modify the project or Chrome settings and is not a complete Chrome schema validator. See [Doctor behavior](../../../docs/features/case-16-extension-doctor.md) for limits.
 
@@ -87,31 +87,28 @@ ISOLATED and MAIN use local extension scripts and Chrome CSS injection. Developm
 
 When the content-script module graph includes React, React Fast Refresh is built in: component implementations update in place with hooks state preserved, a changed hook signature resets that component's state, and each container keeps a single React root. Cleanup should not unmount a root whose state must survive. Other frameworks get no Fast Refresh. See [content HMR behavior](../../../docs/features/case-07-content-reload-boundaries.md).
 
-Enable Developer mode in `chrome://extensions`, load `build.outDir` and run the CDP smoke when runtime evidence is needed:
+To inspect a build manually, enable Developer mode in `chrome://extensions` and load `build.outDir`. For automated runtime evidence, run the browser regression suite with Playwright Chromium:
 
 ```bash
-npm run test:dev-reload -- --chrome /path/to/chrome-for-testing
-npm run test:content-hmr -- --chrome /path/to/chrome-for-testing
-npm run test:react-refresh -- --chrome /path/to/chrome-for-testing
-npm run test:dynamic-scripts -- --chrome /path/to/chrome-for-testing
-npm run test:dynamic-scripts -- --native --chrome /path/to/chrome-for-testing
+pnpm exec playwright install chromium
+pnpm run test:browser
 ```
 
-Browser acceptance scripts need Node.js 22+ and Chrome for Testing; the plugin, CLI and static Doctor checks support Node.js 18+.
+Use `--suite <name>` for a focused suite and `--list` to list suites. Browser test suites need Node.js 22+ and Playwright Chromium; the plugin, CLI and static Doctor checks support Node.js 18+. No local Chrome installation is required.
 
 A successful HTTP preview is not extension runtime validation. Report popup, worker, content-script, permission, CSP and browser-version evidence separately.
 
-For the network rewrite example, saving a rule does not start interception. Attach an HTTP/HTTPS tab, trigger a new matching request, and assert the response received by the page. Inspect side panel match/success/failure indicators; use `npm run test:network-rewrite -- --chrome /path/to/chrome-for-testing` for its browser acceptance.
+For the network rewrite example, saving a rule does not start interception. Attach an HTTP/HTTPS tab, trigger a new matching request, and assert the response received by the page. Inspect side panel match/success/failure indicators; use `pnpm run test:browser -- --suite network-rewrite` for its browser acceptance.
 
 ## Validation
 
 ```bash
-npm run typecheck
-npm run build
-npm run verify:extension -- --dist dist
-npm run test:coverage
+pnpm run typecheck
+pnpm run build
+pnpm run verify:extension -- --dist dist
+pnpm run test:coverage
 ```
 
 Inspect `manifest.json`, page HTML, background output, content-script files, CSS/assets and WAR entries. Production `vite build` must not contain the development client, development host permission or development CSP additions.
 
-For repository release validation, run `npm run test:acceptance -- --chrome /path/to/chrome-for-testing`. It uses packed CLI/plugin artifacts and all 36 tool/style/Vite combinations in external projects. A `--case` selection is focused evidence only. See [pipeline behavior](../../../docs/features/case-17-acceptance-pipeline.md) for reports and cleanup.
+For repository release validation, run `pnpm run test:acceptance`. It uses packed CLI/plugin artifacts and all 36 tool/style/Vite combinations in external projects. A `--case` selection is focused evidence only. See [pipeline behavior](../../../docs/features/case-17-acceptance-pipeline.md) for reports and cleanup.

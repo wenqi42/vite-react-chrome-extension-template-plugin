@@ -21,10 +21,8 @@ Each `SKILL.md` uses YAML frontmatter with a skill name and description, followe
 ### Install
 
 ```bash
-npm install -D @vite-react-chrome-extension/skills
+pnpm add -D @vite-react-chrome-extension/skills
 ```
-
-`pnpm add -D @vite-react-chrome-extension/skills` and `yarn add -D @vite-react-chrome-extension/skills` work the same way.
 
 ### Use
 
@@ -71,7 +69,7 @@ The skill content describes the behavior of the `@vite-react-chrome-extension/pl
 ### 安装
 
 ```bash
-npm install -D @vite-react-chrome-extension/skills
+pnpm add -D @vite-react-chrome-extension/skills
 ```
 
 `pnpm add -D @vite-react-chrome-extension/skills` 和 `yarn add -D @vite-react-chrome-extension/skills` 同样可用。

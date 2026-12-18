@@ -166,8 +166,9 @@ interface RefreshResolveContext {
  * and the worker keep their existing output.
  */
 export function createReactRefreshPlugin(entries: string[], root: string): Plugin {
+  const normalizeId = (value: string) => value.replaceAll("\\", "/");
   const graph = new Set<string>();
-  const entrySet = new Set(entries);
+  const entrySet = new Set(entries.map(normalizeId));
   let detected = false;
   let refreshBabel: any;
   const loadRefreshBabel = () => {
@@ -216,7 +217,7 @@ export function createReactRefreshPlugin(entries: string[], root: string): Plugi
     name: "chrome-extension-react-refresh",
     enforce: "pre",
     async buildStart(this: RefreshResolveContext) {
-      const queue = [...entries];
+      const queue = entries.map(normalizeId);
       while (queue.length > 0) {
         const file = queue.pop() as string;
         if (graph.has(file)) continue;
@@ -236,7 +237,7 @@ export function createReactRefreshPlugin(entries: string[], root: string): Plugi
             if (/\/node_modules\/react(?:-dom)?\//.test(normalized)) detected = true;
             continue;
           }
-          if (/\.(?:[cm]?[jt]sx?)$/.test(normalized)) queue.push(id);
+          if (/\.(?:[cm]?[jt]sx?)$/.test(normalized)) queue.push(normalized);
         }
       }
     },
@@ -252,7 +253,7 @@ export function createReactRefreshPlugin(entries: string[], root: string): Plugi
     },
     async transform(code, id) {
       if (!detected) return null;
-      const file = id.split("?")[0];
+      const file = normalizeId(id.split("?")[0]);
       if (!graph.has(file)) return null;
       const result = await transformAsync(code, {
         filename: file,
@@ -782,6 +783,11 @@ export async function configureExtensionDevServer(
         const content = JSON.stringify(state.contentScripts);
         const pagesChanged = successfulPageSnapshot !== pages;
         const contentChanged = successfulContentSnapshot !== content;
+        // A watcher can report a second build for a batch whose output is
+        // already published. Do not turn that duplicate into a page refresh.
+        if (successfulSnapshot === snapshot && !pagesChanged && !contentChanged && !forceExtensionReload) {
+          return;
+        }
         state.reloadExtension = forceExtensionReload || successfulSnapshot === undefined || successfulSnapshot !== snapshot ||
           (contentChanged && pagesChanged && successfulContentSnapshot !== undefined);
         state.contentOnly = Boolean(state.contentScripts?.length) && contentChanged && !pagesChanged && !state.reloadExtension;

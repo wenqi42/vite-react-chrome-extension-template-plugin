@@ -152,6 +152,31 @@ describe('CASE-06 dev output', () => {
     expect(extensionReloadSnapshot(publicManifest, {}, root)).not.toBe(old)
   })
 
+  it('treats sparse and shared managed content chunks as content-only inputs', () => {
+    const manifest = {
+      content_scripts: [
+        { js: ['sparse.js'] },
+        { js: ['cycle-a.js'] },
+        { css: ['only.css'] },
+      ],
+    }
+    const sparse = { type: 'chunk', code: 'sparse' }
+    const cycleA = { type: 'chunk', code: 'a', imports: ['cycle-b.js'] }
+    const cycleB = { type: 'chunk', code: 'b', imports: ['cycle-a.js'] }
+    const bundle = {
+      'sparse.js': sparse,
+      'cycle-a.js': cycleA,
+      'cycle-b.js': cycleB,
+      'only.css': { type: 'asset', source: 'body{color:red}' },
+    } as unknown as OutputBundle
+    const managed = extensionReloadSnapshot(manifest, bundle, false, new Set([0, 1, 2]))
+    expect(extensionReloadSnapshot(manifest, bundle, false, new Set([0, 1, 2]))).toBe(managed)
+    const changed = { ...bundle, 'cycle-b.js': { ...cycleB, code: 'b2' } } as unknown as OutputBundle
+    expect(extensionReloadSnapshot(manifest, changed, false, new Set([0, 1, 2]))).toBe(managed)
+    const unmanaged = extensionReloadSnapshot(manifest, bundle, false)
+    expect(extensionReloadSnapshot(manifest, changed, false)).not.toBe(unmanaged)
+  })
+
   it('injects local clients, a coordinator worker and narrow development connection permissions', () => {
     const { bundle, run } = outputPlugin({ host_permissions: ['https://example.com/*'] }, {
       'modules/popup/index.html': { type: 'asset', fileName: 'modules/popup/index.html', source: '<head></head><body>Popup</body>' },

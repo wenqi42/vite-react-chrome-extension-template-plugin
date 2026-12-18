@@ -23,11 +23,14 @@
     "optional"
   ],
   "scripts": {
-    "build": "npm run clean:dist && tsc -p tsconfig.build.json && node dist/build.js",
+    "build": "pnpm run clean:dist && tsc -p tsconfig.build.json && node dist/build.js",
     "clean:dist": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
-    "prepack": "npm run build",
+    "prepack": "pnpm run build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "npm run build && tsc -p tsconfig.test.json && node --test dist/test/*.test.js"
+    "test": "pnpm run build && tsc -p tsconfig.test.json && node --test dist/test/*.test.js"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "@inquirer/prompts": "7.10.1"
+  }
 }

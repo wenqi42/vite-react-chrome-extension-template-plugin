@@ -116,22 +116,28 @@ describe('React Refresh development plugin', () => {
     const root = project()
     const entry = path.join(root, 'modules/content/index.tsx')
     const app = path.join(root, 'modules/content/App.tsx')
+    // Vite normalizes module IDs to forward slashes; manifest entry paths are
+    // native filesystem paths, including on Windows.
+    const viteId = (file: string) => file.replaceAll('\\', '/')
     const plugin = await pluginFor(root, entry)
     expect(plugin.resolveId(REACT_REFRESH_PREAMBLE_ID)).toBe(REACT_REFRESH_PREAMBLE_ID)
     expect(plugin.resolveId(REACT_DOM_CLIENT_SHIM_ID)).toBe(REACT_DOM_CLIENT_SHIM_ID)
+    expect(plugin.resolveId('unrelated')).toBeNull()
     expect(plugin.load(REACT_REFRESH_PREAMBLE_ID)).toContain('__REACT_DEVTOOLS_GLOBAL_HOOK__')
+    expect(plugin.load(REACT_DOM_CLIENT_SHIM_ID)).toContain('__chromeExtensionReactRoots')
+    expect(plugin.load('unrelated')).toBeNull()
 
-    const entryResult = await plugin.transform(fs.readFileSync(entry, 'utf8'), entry)
+    const entryResult = await plugin.transform(fs.readFileSync(entry, 'utf8'), viteId(entry))
     // Babel prints the NUL-prefixed specifier as an escape sequence.
     expect(entryResult?.code).toContain('\\0chrome-extension-react-refresh-preamble')
     expect(entryResult?.code).toContain('\\0chrome-extension-react-dom-client-shim')
-    const appResult = await plugin.transform(fs.readFileSync(app, 'utf8'), app)
+    const appResult = await plugin.transform(fs.readFileSync(app, 'utf8'), viteId(app))
     expect(appResult?.code).toContain('$RefreshReg$')
     expect(appResult?.code).toContain('$RefreshSig$')
     expect(appResult?.code).not.toContain('react-refresh-preamble')
 
     const popup = path.join(root, 'modules/popup.tsx')
-    expect(await plugin.transform(fs.readFileSync(popup, 'utf8'), popup)).toBeNull()
+    expect(await plugin.transform(fs.readFileSync(popup, 'utf8'), viteId(popup))).toBeNull()
     fs.rmSync(root, { recursive: true, force: true })
   })
 
