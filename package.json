@@ -1,6 +1,6 @@
 {
   "name": "@vite-react-chrome-extension/monorepo",
-  "version": "0.0.3",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "description": "A Vite plugin and create command for building React Chrome extensions.",

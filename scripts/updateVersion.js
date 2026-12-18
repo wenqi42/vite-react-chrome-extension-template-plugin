@@ -59,9 +59,13 @@ const main = async () => {
 
     spawnSync('pnpm', ['run', 'build'], { stdio: 'inherit' })
 
+    spawnSync('pnpm', ['run', 'build:types'], { stdio: 'inherit' })
+
     spawnSync('git', ['add', '.'], { stdio: 'inherit' })
 
     spawnSync('git', ['commit', '-m', `chore: bump version to ${packageJson.version}`], { stdio: 'inherit' })
+
+    spawnSync('pnpm', ['login'], { stdio: 'inherit' })
 
     for(const pkg of packages) {
         spawnSync('pnpm', ['publish', pkg, '--access', 'public'], { stdio: 'inherit' })
