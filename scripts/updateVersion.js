@@ -3,6 +3,7 @@ import { globby } from 'globby'
 import { select } from '@inquirer/prompts'
 import { spawnSync } from 'child_process'
 import { stdout } from 'process'
+import './prePublishGitCheck.js'
 
 const versionMatch = /^(\d+)\.(\d+)\.(\d+)(-[a-zA-Z0-9]+\.(\d+))?$/
 
