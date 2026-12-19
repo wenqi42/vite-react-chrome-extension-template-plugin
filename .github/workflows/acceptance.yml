@@ -1,0 +1,99 @@
+name: Extension acceptance
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash --noprofile --norc -eo pipefail {0}
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.6.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run lint
+      - run: pnpm run typecheck
+      - run: pnpm test
+      - run: pnpm run test:coverage
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: quality-diagnostics
+          path: |
+            coverage
+            .cache
+  matrix:
+    runs-on: ubuntu-latest
+    outputs:
+      cases: ${{ steps.cases.outputs.cases }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: cases
+        run: node tests/acceptance/acceptance.mjs --list --json | node --input-type=module -e 'let text=""; for await (const chunk of process.stdin) text+=chunk; const fs=await import("node:fs"); fs.appendFileSync(process.env.GITHUB_OUTPUT, `cases=${JSON.stringify(JSON.parse(text).cases)}\n`)'
+  generated-project:
+    needs: [quality, matrix]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        case: ${{ fromJSON(needs.matrix.outputs.cases) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.6.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm run test:acceptance -- --case "${{ matrix.case.id }}" --report ".cache/acceptance/${{ matrix.case.id }}.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: acceptance-${{ matrix.case.id }}
+          path: .cache/acceptance
+  browser-regressions:
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.6.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: mkdir -p .cache/browser-regressions
+      - run: xvfb-run -a pnpm run test:browser -- --keep 2>&1 | tee .cache/browser-regressions/browser.log
+        env:
+          # Keep dev-reload evidence under runner.temp for the artifact glob below.
+          TMPDIR: ${{ runner.temp }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-regression-evidence
+          path: |
+            .cache
+            ${{ runner.temp }}/extension-dev-reload-*/dev-reload-cdp-evidence.json
