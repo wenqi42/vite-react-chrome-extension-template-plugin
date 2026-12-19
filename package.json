@@ -24,9 +24,10 @@
     "test:acceptance": "pnpm run build:scripts && node tests/acceptance/acceptance.mjs",
     "generate:permissions": "pnpm run build:scripts && node dist/scripts/generate-chrome-permission-map.js",
     "verify:extension": "pnpm run build:scripts && node dist/scripts/verify-extension-build.js",
-    "dev:site": "pnpm --filter @extension-template-plugin/site run dev",
-    "build:site": "pnpm --filter @extension-template-plugin/site run build",
-    "check:site": "pnpm --filter @extension-template-plugin/site run typecheck",
+    "dev:site": "pnpm --filter @vite-react-chrome-extension/site run dev",
+    "build:site": "pnpm --filter @vite-react-chrome-extension/site run build",
+    "check:site": "pnpm --filter @vite-react-chrome-extension/site run typecheck",
+    "deploy:site": "pnpm --filter @vite-react-chrome-extension/site run deploy",
     "prepublishOnly": "node scripts/prePublishGitCheck.js",
     "updateVersion": "node scripts/updateVersion.js"
   },

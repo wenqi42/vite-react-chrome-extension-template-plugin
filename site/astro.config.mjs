@@ -1,6 +1,6 @@
 import { defineConfig } from 'astro/config'
 
 export default defineConfig({
-  site: 'https://extension-template-plugin.dev',
+  site: 'https://wenqi42.github.io/vite-react-chrome-extension-template-plugin',
   trailingSlash: 'ignore',
 })

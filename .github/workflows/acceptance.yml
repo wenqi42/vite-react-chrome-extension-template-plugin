@@ -73,7 +73,7 @@ jobs:
           path: .cache/acceptance
   browser-regressions:
     needs: quality
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

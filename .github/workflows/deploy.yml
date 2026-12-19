@@ -1,0 +1,34 @@
+name: site deployment
+on:
+  push:
+    branches: [ master ]
+  workflow_dispatch:
+# 允许 job 克隆 repo 并创建一个 page deployment
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout your repository using git
+        uses: actions/checkout@v5
+      - name: Install, build, and upload your site
+        uses: withastro/action@v5
+        with:
+          path: site
+          node-version: 24
+          package-manager: pnpm@latest
+          build-cmd: pnpm run build:site # 用于构建你的网站的命令。默认运行软件包的构建脚本或任务。（可选）
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
