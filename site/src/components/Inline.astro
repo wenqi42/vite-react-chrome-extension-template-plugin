@@ -1,5 +1,6 @@
 ---
 import { inlineParts } from '../inline'
+import { withBase } from '../i18n'
 
 interface Props {
   text: string
@@ -14,7 +15,7 @@ const parts = inlineParts(text)
     part.type === 'code' ? (
       <code class="inline-code">{part.value}</code>
     ) : part.type === 'link' ? (
-      <a class="inline-link" href={part.href}>
+      <a class="inline-link" href={withBase(part.href)}>
         {part.value}
       </a>
     ) : (

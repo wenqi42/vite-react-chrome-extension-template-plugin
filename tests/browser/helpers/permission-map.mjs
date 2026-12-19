@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
-import { browserExecutable } from './browser.mjs'
+import { browserExecutable, browserSandboxArgs } from './browser.mjs'
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const args = process.argv.slice(2)
@@ -43,7 +43,7 @@ async function probe(declaredPermissions) {
   const profile = path.join(temporary, 'profile')
   await writeExtension(dist, declaredPermissions)
   await fs.mkdir(profile)
-  const chrome = spawn(chromePath, [`--user-data-dir=${profile}`, `--disable-extensions-except=${dist}`, `--load-extension=${dist}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--headless=new', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore'] })
+  const chrome = spawn(chromePath, [...browserSandboxArgs(), `--user-data-dir=${profile}`, `--disable-extensions-except=${dist}`, `--load-extension=${dist}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--headless=new', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore'] })
   let socket
   try {
     let port

@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
-import { browserExecutable } from './browser.mjs'
+import { browserExecutable, browserSandboxArgs } from './browser.mjs'
 
 export async function runDoctorAcceptance(diagnoseExtension, options = {}) {
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -61,7 +61,7 @@ try {
   await fs.writeFile(path.join(noBackground, 'manifest.json'), JSON.stringify(noBackgroundManifest))
   const csp = await extension('Doctor Invalid CSP', 'console.log("csp");', "script-src 'self' 'unsafe-eval'; object-src 'self'")
   const loaded = [good, broken, runtimeError, runtimeCsp, noBackground].join(',')
-  chrome = spawn(chromePath, [`--user-data-dir=${profile}`, `--disable-extensions-except=${loaded}`, `--load-extension=${loaded}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--headless=new', 'about:blank'], { stdio: 'ignore' })
+  chrome = spawn(chromePath, [...browserSandboxArgs(), `--user-data-dir=${profile}`, `--disable-extensions-except=${loaded}`, `--load-extension=${loaded}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--headless=new', 'about:blank'], { stdio: 'ignore' })
   const port = await waitFor(async () => (await fs.readFile(path.join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0], 'Chrome debugging port')
   const cdp = `http://127.0.0.1:${port}`
   browser = await chromium.connectOverCDP(cdp)

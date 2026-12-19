@@ -141,6 +141,16 @@ describe('React Refresh development plugin', () => {
     fs.rmSync(root, { recursive: true, force: true })
   })
 
+  it('resolves the refresh runtime from the plugin dependency when the project has none', async () => {
+    const root = project()
+    const plugin = await pluginFor(root, path.join(root, 'modules/content/index.tsx'))
+    const runtime = plugin.resolveId('react-refresh/runtime')
+    expect(typeof runtime).toBe('string')
+    expect(fs.existsSync(runtime as string)).toBe(true)
+    expect((runtime as string).replaceAll('\\', '/')).toMatch(/\/node_modules\/react-refresh\/runtime\.js$/)
+    fs.rmSync(root, { recursive: true, force: true })
+  })
+
   it('reuses one root per container and drops it on unmount', async () => {
     const root = project()
     const plugin = await pluginFor(root, path.join(root, 'modules/content/index.tsx'))

@@ -7,7 +7,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { browserExecutable } from './browser.mjs'
+import { browserExecutable, browserSandboxArgs } from './browser.mjs'
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const args = process.argv.slice(2)
@@ -121,7 +121,7 @@ async function screenshot(name) {
   await fs.writeFile(path.join(temporary, name), Buffer.from(result.data, 'base64'))
 }
 try {
-  chrome = spawn(chromePath, [`--user-data-dir=${profile}`, `--disable-extensions-except=${dist}`, `--load-extension=${dist}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', ...(args.includes('--headed') ? [] : ['--headless=new']), 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] })
+  chrome = spawn(chromePath, [...browserSandboxArgs(), `--user-data-dir=${profile}`, `--disable-extensions-except=${dist}`, `--load-extension=${dist}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', ...(args.includes('--headed') ? [] : ['--headless=new']), 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] })
   chrome.stderr.on('data', data => { stderr += data })
   const port = await waitFor(async () => Number((await fs.readFile(path.join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]), 'debug port')
   const browser = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()

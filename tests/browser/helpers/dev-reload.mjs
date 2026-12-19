@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, createServer } from "vite";
-import { browserExecutable } from "./browser.mjs";
+import { browserExecutable, browserSandboxArgs } from "./browser.mjs";
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const args = process.argv.slice(2);
@@ -274,6 +274,7 @@ document.documentElement.dataset.extensionSmoke = version;`,
   evidence.checks.push("dev watch build writes a loadable MV3 dist");
 
   chrome = spawn(chromePath, [
+    ...browserSandboxArgs(),
     `--user-data-dir=${profile}`,
     `--disable-extensions-except=${devDist}`,
     `--load-extension=${devDist}`,

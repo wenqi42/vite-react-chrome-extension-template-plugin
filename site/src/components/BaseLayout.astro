@@ -10,7 +10,7 @@ import '@fontsource/ibm-plex-sans/latin-500.css'
 import '@fontsource/ibm-plex-sans/latin-600.css'
 import '../styles/global.css'
 import type { Lang, Route } from '../content/types'
-import { href, ui } from '../i18n'
+import { href, ui, withBase } from '../i18n'
 import SiteFooter from './SiteFooter.astro'
 import SiteHeader from './SiteHeader.astro'
 
@@ -34,7 +34,7 @@ const enHref = new URL(href('en', route), origin).href
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#0a1f8f" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href={withBase('/favicon.svg')} type="image/svg+xml" />
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={lang === 'zh' ? zhHref : enHref} />

@@ -2,6 +2,8 @@
 
 Build Chrome Manifest V3 extensions with Vite. The plugin generates `manifest.json`, compiles extension pages, the background service worker and content scripts, infers permissions from `chrome.*` / `browser.*` usage, and provides development reload, content-script HMR and React Fast Refresh.
 
+Read the bilingual documentation site for guides and examples: [wenqi42.github.io/vite-react-chrome-extension-template-plugin](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/).
+
 [English](#english) · [简体中文](#简体中文)
 
 ## English
@@ -212,11 +214,13 @@ It checks common Manifest V3 fields, CSP and local resource references, permissi
 - Extension pages do not get state-preserving HMR.
 - SVG references in `manifest.icons` or `action.default_icon` produce a build warning because Chrome silently replaces them with a generated letter icon.
 
-More details and examples: [repository README](https://github.com/wenqi42/vite-react-chrome-extension-template-plugin#readme).
+More details and examples: [documentation site](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/) and [repository README](https://github.com/wenqi42/vite-react-chrome-extension-template-plugin#readme).
 
 ## 简体中文
 
 使用 Vite 构建 Chrome Manifest V3 扩展。插件负责生成 `manifest.json`、编译扩展页面、background service worker 和 content script，根据 `chrome.*` / `browser.*` 调用推导权限，并提供开发期自动 reload、content script HMR 和 React Fast Refresh。
+
+完整指南和示例见在线文档站点：[wenqi42.github.io/vite-react-chrome-extension-template-plugin](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/)。
 
 ### 环境要求
 
@@ -426,4 +430,4 @@ pnpm exec chrome-extension-doctor --cdp http://localhost:9222 --extension-id <id
 - 扩展页面不支持保留状态的 HMR。
 - `manifest.icons` 或 `action.default_icon` 引用 `.svg` 时会产生构建 warning，因为 Chrome 会静默替换为生成的字母图标。
 
-更多说明和示例见[仓库 README](https://github.com/wenqi42/vite-react-chrome-extension-template-plugin#readme)。
+更多说明和示例见[在线文档站点](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/)和[仓库 README](https://github.com/wenqi42/vite-react-chrome-extension-template-plugin#readme)。

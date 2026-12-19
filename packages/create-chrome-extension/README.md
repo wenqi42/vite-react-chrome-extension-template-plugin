@@ -2,6 +2,8 @@
 
 Create a React + TypeScript Chrome Manifest V3 extension powered by Vite.
 
+Read the bilingual documentation site for guides and examples: [wenqi42.github.io/vite-react-chrome-extension-template-plugin](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/).
+
 [English](#english) · [简体中文](#简体中文)
 
 ## English
@@ -92,6 +94,7 @@ pnpm run format:check # when Prettier was selected
 
 ### Links
 
+- [Documentation site](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/)
 - [Plugin package](https://www.npmjs.com/package/@vite-react-chrome-extension/plugin)
 - [Repository and examples](https://github.com/wenqi42/vite-react-chrome-extension-template-plugin#readme)
 - [AI assistant skills](https://www.npmjs.com/package/@vite-react-chrome-extension/skills)
@@ -99,6 +102,8 @@ pnpm run format:check # when Prettier was selected
 ## 简体中文
 
 创建一个由 Vite 驱动的 React + TypeScript Chrome Manifest V3 扩展项目。
+
+完整指南和示例见在线文档站点：[wenqi42.github.io/vite-react-chrome-extension-template-plugin](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/)。
 
 ### 快速开始
 
@@ -186,6 +191,7 @@ pnpm run format:check # 选中 Prettier 时存在
 
 ### 相关链接
 
+- [在线文档站点](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/)
 - [插件包](https://www.npmjs.com/package/@vite-react-chrome-extension/plugin)
 - [仓库和示例](https://github.com/wenqi42/vite-react-chrome-extension-template-plugin#readme)
 - [AI 助手 Skills](https://www.npmjs.com/package/@vite-react-chrome-extension/skills)

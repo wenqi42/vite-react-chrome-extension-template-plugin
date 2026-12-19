@@ -18,3 +18,12 @@ export function browserLaunchOptions({ headless, args }) {
     args,
   }
 }
+
+/**
+ * Playwright disables Chromium's sandbox by default, while raw CDP launches do
+ * not. Mirror Playwright on Linux so Ubuntu's AppArmor user-namespace
+ * restrictions do not abort Chrome with "No usable sandbox".
+ */
+export function browserSandboxArgs() {
+  return process.platform === 'linux' ? ['--no-sandbox'] : []
+}

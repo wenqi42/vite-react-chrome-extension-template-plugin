@@ -2,6 +2,8 @@
 
 三个示例都是仓库 workspace，用于验证插件行为；浏览器回归套件在 Playwright Chromium 中验收，也可以手动加载到 Chrome。它们不发布到 npm，也不是生成项目的模板；新项目请使用 `@vite-react-chrome-extension/template`。
 
+完整的中英文文档和示例说明见在线文档站点：[wenqi42.github.io/vite-react-chrome-extension-template-plugin](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/)。
+
 | 示例 | 覆盖能力 | 构建 | 验收 |
 | --- | --- | --- | --- |
 | [basic-extension](basic-extension/README.md) | React popup 页面发现、background 稳定输出、Tailwind CSS 4 默认注入 | `pnpm --filter @example/basic-extension... run build` | `pnpm run verify:extension -- --dist examples/basic-extension/dist --json` |

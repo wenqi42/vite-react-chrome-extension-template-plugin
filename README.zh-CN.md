@@ -10,7 +10,7 @@
 - `examples/basic-extension`：React 示例。
 - `examples/vanilla-extension`：不依赖 React 的原生 DOM 示例。
 - `examples/network-rewrite-extension`：side panel 网络响应改写示例。
-- `site/`：基于 Astro 的中英文双语文档站点，介绍能力与使用方式。
+- `site/`：基于 Astro 的中英文双语文档站点，介绍能力与使用方式（[在线访问](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/)）。
 - `docs/`：验收矩阵、能力路线图和 feature 文档。
 
 ## 能力概览
@@ -38,7 +38,7 @@
 
 ## 文档站点
 
-仓库内置了一套中英文双语的静态文档站点，内容是插件与 CLI 的能力说明和使用方式。站点代码在 `site/` workspace 中，不参与扩展产物构建：
+仓库内置了一套中英文双语的静态文档站点，内容是插件与 CLI 的能力说明和使用方式。在线访问：[wenqi42.github.io/vite-react-chrome-extension-template-plugin](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/)。站点代码在 `site/` workspace 中，不参与扩展产物构建：
 
 ```bash
 pnpm run dev:site
@@ -354,6 +354,7 @@ docs/                                   能力、兼容性和验收文档
 - [仓库 ESLint](docs/features/case-15-repository-lint.md)
 - [Extension Doctor](docs/features/case-16-extension-doctor.md)
 - [打包与生成项目自动验收](docs/features/case-17-acceptance-pipeline.md)
+- [在线文档](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/)
 - [技术库文档站点](docs/features/case-18-library-site.md)
 - [动态 content script 构建](docs/features/case-19-dynamic-content-scripts.md)
 - [模板页面入口与 i18n](docs/features/case-20-template-modules-and-i18n.md)

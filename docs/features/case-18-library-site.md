@@ -2,7 +2,7 @@
 
 ## 能力
 
-仓库提供一个独立的 `site/` workspace，使用 Astro 输出静态文档站点。它是给使用者看的介绍文档：讲每项功能是什么、怎么用、需要注意什么，不搬运仓库里的验收命令和状态矩阵。
+仓库提供一个独立的 `site/` workspace，使用 Astro 输出静态文档站点。线上地址：[https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/)，通过 [GitHub Pages 工作流](../../.github/workflows/deploy.yml) 发布在项目子路径下。它是给使用者看的介绍文档：讲每项功能是什么、怎么用、需要注意什么，不搬运仓库里的验收命令和状态矩阵。
 
 页面结构：
 
@@ -10,7 +10,7 @@
 - 功能页 `/features/`：中英文各 13 个小节，每节讲一项功能（解决什么问题、怎么写、注意事项），结尾列出目前还没有的能力。
 - 使用指南 `/guide/`：快速开始、安装与接入、CLI 参数、项目结构、插件配置项、开发时会发生什么、content script 原地更新、运行时注入脚本、权限、检查产物与常见现象。
 
-每个页面都有中英文两个静态路由（`/`、`/en/`，`/features/`、`/en/features/`，`/guide/`、`/en/guide/`），头部语言切换保持当前页面，`head` 中输出 `canonical` 与 `hreflang`。文案集中在 `site/src/content/`，组件只负责渲染。
+每个页面都有中英文两个静态路由（`/`、`/en/`，`/features/`、`/en/features/`，`/guide/`、`/en/guide/`），头部语言切换保持当前页面，`head` 中输出 `canonical` 与 `hreflang`。线上站点以 `/vite-react-chrome-extension-template-plugin/` 为 base，导航、favicon、脚本、样式和字体都带同一前缀。文案集中在 `site/src/content/`，组件只负责渲染。
 
 实现要点：
 
@@ -28,7 +28,7 @@ pnpm run check:site
 pnpm run build:site
 ```
 
-`build:site` 输出静态站点，可部署到任意静态托管服务；路由使用目录式 URL（`/features/`、`/en/`）。
+`build:site` 输出静态站点，可部署到任意静态托管服务；路由使用目录式 URL（`/features/`、`/en/`）。仓库的 GitHub Pages 工作流构建 `site/` 并发布 `site/dist`；Astro 的 `site` 与 `base` 配置必须和部署路径一致，仓库 Settings → Pages 的 Build and deployment source 需选择 GitHub Actions。
 
 ## 验收
 
@@ -37,7 +37,7 @@ pnpm run check:site
 pnpm run build:site
 ```
 
-浏览器验收需要确认：三个页面在中英文下都能渲染，语言切换保持当前页面，命令块可以复制并显示已复制状态，入场动效结束后没有残留隐藏元素，窄屏无横向溢出，控制台没有脚本错误，字体实际加载（`document.fonts`）。
+浏览器验收需要确认：三个页面在中英文下都能渲染，语言切换保持当前页面，命令块可以复制并显示已复制状态，入场动效结束后没有残留隐藏元素，窄屏无横向溢出，控制台没有脚本错误，字体实际加载（`document.fonts`）。部署到 GitHub Pages 子路径后，还要确认 favicon、CSS、脚本、字体和站内链接都能在 `/vite-react-chrome-extension-template-plugin/` 下正常加载。
 
 ## 边界
 

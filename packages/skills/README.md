@@ -2,6 +2,8 @@
 
 Agent Skills for `@vite-react-chrome-extension/plugin` and `@vite-react-chrome-extension/template`. They teach an AI coding assistant how to create a Chrome extension project, integrate the plugin and diagnose build or development problems.
 
+Read the bilingual documentation site for full guides and examples: [wenqi42.github.io/vite-react-chrome-extension-template-plugin](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/).
+
 [English](#english) · [简体中文](#简体中文)
 
 ## English
@@ -48,6 +50,7 @@ The skill content describes the behavior of the `@vite-react-chrome-extension/pl
 
 ### Links
 
+- [Documentation site](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/)
 - [Plugin package](https://www.npmjs.com/package/@vite-react-chrome-extension/plugin)
 - [Project generator](https://www.npmjs.com/package/@vite-react-chrome-extension/template)
 - [Repository](https://github.com/wenqi42/vite-react-chrome-extension-template-plugin#readme)
@@ -55,6 +58,8 @@ The skill content describes the behavior of the `@vite-react-chrome-extension/pl
 ## 简体中文
 
 这是给 AI 编程助手使用的 Agent Skills，不是运行时代码库。安装本包不会给扩展或构建产物增加任何代码。
+
+完整指南和示例见在线文档站点：[wenqi42.github.io/vite-react-chrome-extension-template-plugin](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/)。
 
 ### 包内容
 
@@ -98,6 +103,7 @@ Skill 内容描述同一仓库中 `@vite-react-chrome-extension/plugin` 和 `@vi
 
 ### 相关链接
 
+- [在线文档站点](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/)
 - [插件包](https://www.npmjs.com/package/@vite-react-chrome-extension/plugin)
 - [项目生成器](https://www.npmjs.com/package/@vite-react-chrome-extension/template)
 - [仓库](https://github.com/wenqi42/vite-react-chrome-extension-template-plugin#readme)

@@ -3,6 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { parse, type ParserPlugin } from "@babel/parser";
 import { transformAsync } from "@babel/core";
 import {
@@ -171,12 +172,29 @@ export function createReactRefreshPlugin(entries: string[], root: string): Plugi
   const entrySet = new Set(entries.map(normalizeId));
   let detected = false;
   let refreshBabel: any;
+  let refreshRuntime: string | undefined;
+  const refreshSearchRoots = () => [
+    root,
+    path.dirname(fileURLToPath(import.meta.url)),
+  ];
   const loadRefreshBabel = () => {
     if (refreshBabel) return refreshBabel;
-    for (const base of [root, path.dirname(new URL(import.meta.url).pathname)]) {
+    for (const base of refreshSearchRoots()) {
       try {
         refreshBabel = createRequire(path.join(base, "package.json"))("react-refresh/babel");
         return refreshBabel;
+      } catch {
+        // Fall back to the plugin's own dependency.
+      }
+    }
+    throw new Error('[chrome-extension] React Fast Refresh requires "react-refresh". Install it in the project or the plugin package.');
+  };
+  const resolveRefreshRuntime = () => {
+    if (refreshRuntime) return refreshRuntime;
+    for (const base of refreshSearchRoots()) {
+      try {
+        refreshRuntime = createRequire(path.join(base, "package.json")).resolve("react-refresh/runtime");
+        return refreshRuntime;
       } catch {
         // Fall back to the plugin's own dependency.
       }
@@ -244,6 +262,10 @@ export function createReactRefreshPlugin(entries: string[], root: string): Plugi
     resolveId(source) {
       if (source === REACT_REFRESH_PREAMBLE_ID) return REACT_REFRESH_PREAMBLE_ID;
       if (source === REACT_DOM_CLIENT_SHIM_ID) return REACT_DOM_CLIENT_SHIM_ID;
+      // The virtual preamble imports the refresh runtime as a bare package.
+      // Resolve it from the project or the plugin dependency so projects that
+      // rely on the plugin's built-in react-refresh do not fail to bundle it.
+      if (source === "react-refresh/runtime") return resolveRefreshRuntime();
       return null;
     },
     load(id) {

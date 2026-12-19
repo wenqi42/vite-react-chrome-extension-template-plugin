@@ -40,7 +40,7 @@
 | DEV-06 | 扩展页面状态保留 HMR | 不支持 | 后续方向 |
 | DEV-07 | Firefox target | 不支持 | 后续方向 |
 | APP-01 | Network rewrite sidebar fixture | 现有 | 示例 39 项回归 + Playwright Chromium/CDP 30 项检查；真实 SIDE_PANEL、Fetch/XHR、header/body 改写、失败回退、URL 通配符、规则导入导出和脚本 console，见 [验收标准](spec/acceptance/network-rewrite.md) |
-| SITE-01 | Astro 中英文文档站点 | 现有 | `site` workspace 的 Astro/Tailwind/PostCSS 构建、首页/功能/指南三页 × 中英双路由、语言切换、命令复制、自托管字体与 `motion` 动效；面向使用者，不含仓库验收命令；见 [技术库文档站点](features/case-18-library-site.md) |
+| SITE-01 | Astro 中英文文档站点 | 现有 | `site` workspace 的 Astro/Tailwind/PostCSS 构建、首页/功能/指南三页 × 中英双路由、语言切换、命令复制、自托管字体与 `motion` 动效；面向使用者，不含仓库验收命令；线上站点 <https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/>；见 [技术库文档站点](features/case-18-library-site.md) |
 | QA-01 | 打包与生成项目自动验收 | 现有 | [验收标准](spec/acceptance/acceptance-pipeline.md)：CSS/Less/Sass × ESLint × Prettier × Vite 5/6/7 共 36 组合、Playwright Chromium、CI |
 | DX-01 | Extension doctor | 现有 | [验收标准](spec/acceptance/extension-doctor.md)：静态、权限来源、开发服务、浏览器、外部 bin |
 

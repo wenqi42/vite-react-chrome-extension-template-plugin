@@ -2,11 +2,21 @@ import type { Lang, Route } from './content/types'
 
 export const defaultLang: Lang = 'zh'
 
+/** Prefix a site-root path with the Astro base configured for deployment. */
+export function withBase(path: string): string {
+  if (!path.startsWith('/')) return path
+  const base = import.meta.env.BASE_URL.endsWith('/')
+    ? import.meta.env.BASE_URL
+    : `${import.meta.env.BASE_URL}/`
+  return `${base}${path.slice(1)}`
+}
+
 /** Directory-style URLs so every static host resolves them without rewrites. */
 export function href(lang: Lang, route: Route, hash?: string): string {
   const prefix = lang === 'zh' ? '' : '/en'
-  const base = route === 'home' ? `${prefix}/` : `${prefix}/${route}/`
-  return hash ? `${base}#${hash}` : base
+  const path = route === 'home' ? `${prefix}/` : `${prefix}/${route}/`
+  const url = withBase(path)
+  return hash ? `${url}#${hash}` : url
 }
 
 export const ui = {

@@ -10,7 +10,7 @@ A Vite toolkit for Chrome Manifest V3 extensions:
 - `examples/basic-extension`: React example.
 - `examples/vanilla-extension`: framework-free DOM example.
 - `examples/network-rewrite-extension`: side panel network response rewriting example.
-- `site/`: bilingual Astro documentation site.
+- `site/`: bilingual Astro documentation site ([read online](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/)).
 - `docs/`: acceptance matrix, roadmap and feature documents.
 
 ## Capability overview
@@ -38,7 +38,7 @@ Statuses and commands match the [acceptance matrix](docs/acceptance-matrix.md).
 
 ## Documentation site
 
-The repository ships a bilingual static documentation site about the plugin and CLI. It lives in the `site/` workspace and is not part of extension output:
+The repository ships a bilingual static documentation site about the plugin and CLI. Read it online at [wenqi42.github.io/vite-react-chrome-extension-template-plugin](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/). It lives in the `site/` workspace and is not part of extension output:
 
 ```bash
 pnpm run dev:site
@@ -354,6 +354,7 @@ docs/                                   capability, compatibility and acceptance
 - [Repository ESLint](docs/features/case-15-repository-lint.md)
 - [Extension Doctor](docs/features/case-16-extension-doctor.md)
 - [Packaging and generated-project acceptance](docs/features/case-17-acceptance-pipeline.md)
+- [Online documentation](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/)
 - [Documentation site](docs/features/case-18-library-site.md)
 - [Dynamic content scripts](docs/features/case-19-dynamic-content-scripts.md)
 - [Template modules and i18n](docs/features/case-20-template-modules-and-i18n.md)
