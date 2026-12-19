@@ -1,6 +1,6 @@
 {
   "name": "@vite-react-chrome-extension/template",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Create a React Chrome extension powered by Vite.",
   "publishConfig": {
     "access": "public"
