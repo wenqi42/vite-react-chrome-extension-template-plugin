@@ -343,25 +343,7 @@ export const features: Record<Lang, DocsContent> = {
           },
         ],
         limits: ['不带参数时 CLI 会逐项询问；脚本里跑请把选择都写成参数。'],
-      },
-      {
-        id: 'not-supported',
-        code: '13',
-        title: '还没有的能力',
-        summary: '明确列出当前边界，避免把计划当成现有能力。',
-        blocks: [
-          {
-            kind: 'list',
-            items: [
-              '扩展页面保留状态的 HMR。',
-              '运行时注入脚本的原地更新（当前会重载扩展）。',
-              '非 React 框架的 Fast Refresh。',
-              'Firefox 目标。',
-              '完整的 Chrome Manifest schema 校验。',
-            ],
-          },
-        ],
-      },
+      }
     ],
   },
   en: {
