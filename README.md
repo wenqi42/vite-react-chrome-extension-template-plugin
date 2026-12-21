@@ -2,88 +2,57 @@
 
 **English** · [简体中文](https://github.com/wenqi42/vite-react-chrome-extension-template-plugin/blob/master/README.zh-CN.md)
 
-A Vite toolkit for Chrome Manifest V3 extensions:
+**A Vite and React starter for Chrome extensions that lets you use TypeScript file paths directly in native `chrome.scripting` calls.**
 
-- `@vite-react-chrome-extension/plugin`: generates the Manifest, compiles pages, the background worker and content scripts, and provides development auto reload, in-place content-script HMR, built-in React Fast Refresh and dynamic content-script builds.
-- `@vite-react-chrome-extension/template`: creates a React + TypeScript extension project.
-- `packages/skills/`: AI assistant guides for plugin integration and project creation.
-- `examples/basic-extension`: React example.
-- `examples/vanilla-extension`: framework-free DOM example.
-- `examples/network-rewrite-extension`: side panel network response rewriting example.
-- `site/`: bilingual Astro documentation site ([read online](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/)).
-- `docs/`: acceptance matrix, roadmap and feature documents.
-
-## Capability overview
-
-Statuses and commands match the [acceptance matrix](docs/acceptance-matrix.md).
-
-| Capability | Status | Entry / verification |
-| --- | --- | --- |
-| MV3 Manifest generation and merge | Available | `defineManifest()` |
-| Page entry discovery | Available | `modules/{popup,options,sidepanel,devtools}/index.html` |
-| Background source entry | Available | `defineBackground()` |
-| Standalone content-script IIFE | Available | `contentScripts` |
-| Dynamic content scripts | Available | native `chrome.scripting` calls are collected automatically, `contentScripts.dynamic` as fallback; browser suite `dynamic-scripts` |
-| AST permission inference | Available | `autoPermissions`; browser suite `permission-map` |
-| Tailwind CSS 4 | Available | on by default as an optional peer; `tailwind: false` disables it |
-| Development auto reload | Available | browser suite `dev-reload` |
-| Content-script in-place HMR | Available | `contentScripts: { hmr: true }` + `defineContentScript`; browser suite `content-hmr` |
-| Content-script React Fast Refresh | Available (built in) | enabled when the module graph includes React; browser suite `react-refresh` |
-| State-preserving HMR for extension pages | Not supported | future direction |
-| Firefox target | Not supported | future direction |
-| Extension Doctor | Available | `pnpm exec chrome-extension-doctor --dist dist` |
-| Template modules and `_locales` | Available | `create <dir> --eslint --prettier --tailwind --css` |
-| Generated-project acceptance | Available | `pnpm run test:acceptance` (36 combinations) |
-| Documentation site | Available | `pnpm run dev:site` / `check:site` / `build:site` |
-
-## Documentation site
-
-The repository ships a bilingual static documentation site about the plugin and CLI. Read it online at [wenqi42.github.io/vite-react-chrome-extension-template-plugin](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/). It lives in the `site/` workspace and is not part of extension output:
-
-```bash
-pnpm run dev:site
-pnpm run check:site
-pnpm run build:site
-```
-
-Astro outputs static HTML written for users: a home page (highlights, quick start, feature cards), a features page (what each capability does, how to write it, what to know) and a usage guide (installation, CLI flags, project structure, plugin options, development workflow, common symptoms). Every page exists at `/` and `/en/`, and the language switch keeps the current page. Tailwind 4 is wired through PostCSS, fonts are self-hosted with `@fontsource/*`, and motion uses `motion` with `prefers-reduced-motion` support. See [the documentation site](docs/features/case-18-library-site.md).
+[Docs and examples](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/) · [Existing Vite project](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#install) · [React example](examples/basic-extension) · [Plain DOM example](examples/vanilla-extension)
 
 ## Quick start
 
 ```bash
-pnpm dlx @vite-react-chrome-extension/template create my-extension --eslint --prettier
+pnpm dlx @vite-react-chrome-extension/template create my-extension
 cd my-extension
 pnpm install
 pnpm run dev
 ```
 
-Wait for the first build, enable Developer mode in `chrome://extensions` and load `dist`. After editing a page, the background worker or a content script, the extension refreshes pages or reloads itself according to the change scope. For production output:
+Choose your tools and styles at the prompts. After the first build, open `chrome://extensions`, enable Developer mode and select **Load unpacked**. Choose `my-extension/dist`. Replace `Vite + React + Chrome` in `modules/popup/index.tsx` with your project name, save and reopen the popup.
+
+<img src="site/public/popup-en.png" alt="The edited my-extension popup with the extension ready message and a link to the extension docs" width="360">
+
+Before publishing, stop the dev server and check a fresh production build.
 
 ```bash
 pnpm run build
+pnpm exec chrome-extension-doctor --dist dist --json
 ```
 
-## Local use before publishing
+If a pnpm project reports implicit `any` for `chunk` or `asset` in `vite.config.ts`, try `pnpm exec tsc --noEmit --preserveSymlinks false`. If that passes, set `compilerOptions.preserveSymlinks` to `false` in `tsconfig.json` and rebuild.
 
-Build the workspace and pack both packages:
+## Inject a script on click
 
-```bash
-pnpm install
-pnpm run build
-pnpm --filter @vite-react-chrome-extension/template pack --out .cache/template.tgz
-pnpm --filter @vite-react-chrome-extension/plugin pack --out .cache/plugin.tgz
+Suppose you want reader mode to run only when someone clicks the toolbar icon. Reference the source file directly in the worker.
+
+```ts
+// src/background.ts
+chrome.action.onClicked.addListener(async ({ id: tabId }) => {
+  if (tabId == null) return
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    files: ['./reader.ts'],
+  })
+})
 ```
 
-Create a project in an empty directory outside the repository from the packed CLI, then install the local plugin tarball:
+The plugin finds `src/reader.ts` in the call, builds `dist/scripts/reader.js` and rewrites the worker to reference `scripts/reader.js`. You can skip the special import suffix and the second entry list in Vite.
 
-```bash
-pnpm dlx <repo>/.cache/template.tgz create my-extension --eslint --prettier
-cd my-extension
-pnpm add -D --save-exact <repo>/.cache/plugin.tgz
-pnpm run build
-```
+| Goal | How to get there |
+| --- | --- |
+| Run on a toolbar click | Declare `activeTab` and `action` in the manifest and remove the default popup. See the [complete reader example](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#install) |
+| Run on selected sites | Call `registerContentScripts` and declare host permissions. For paths chosen at runtime, list candidates in `contentScripts.dynamic` |
+| Find the source of `scripting` | Check `permissions.inferred` in Doctor for the source file and API name |
+| Keep a draft while editing an overlay | Enable HMR for a static content script and manage cleanup and data with `defineContentScript`. Dynamic script edits reload the extension |
 
-Replace `<repo>` with the absolute path to this repository. Packed tarballs are for local verification only; never commit machine-specific paths into the template or publish configuration.
+The starter generates a React and TypeScript project. The standalone plugin works with other frameworks and Vite 5, 6 or 7. It targets Chrome Manifest V3. There is no Firefox target, and extension page reloads reset page state.
 
 ## Template
 
@@ -113,24 +82,30 @@ The stylesheet choice applies to all four page modules, and page stylesheets are
 
 ## Add it to an existing Vite project
 
+Keep your existing framework plugins. This worker example disables the built-in Tailwind integration.
+
+```bash
+pnpm add -D @vite-react-chrome-extension/plugin @types/chrome
+```
+
 ```ts
 import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
 import chromeExtension, { defineBackground, defineManifest } from '@vite-react-chrome-extension/plugin'
 
 const manifest = defineManifest(({ mode }) => ({
   name: `My Extension (${mode})`,
   version: '1.0.0',
-  permissions: ['storage'],
+  action: { default_title: 'Reader' },
+  permissions: ['activeTab'],
 }))
 
 export default defineConfig({
   base: './',
   plugins: [
-    react(),
     chromeExtension({
       manifest,
       background: defineBackground('src/background.ts'),
+      tailwind: false,
     }),
   ],
 })
@@ -276,6 +251,36 @@ chromeExtension({ contentScripts: { dynamic: ['modules/scripts/highlight.ts'] } 
 ```
 
 Files produced either way join `web_accessible_resources` (the default group matches `http://*/*` and `https://*/*`) and are recorded in `chrome-extension-dynamic-scripts.json`. Dynamic scripts are never written to `manifest.content_scripts`; matches, host permissions and registration timing stay in user code, and registrations must be recreated after an extension reload or update. Changing a dynamic entry in `vite dev` reloads the extension instead of updating in place. See [dynamic content scripts](docs/features/case-19-dynamic-content-scripts.md).
+
+## Test local packages
+
+Build the workspace and pack both packages:
+
+```bash
+pnpm install
+pnpm run build
+pnpm --filter @vite-react-chrome-extension/template pack --out .cache/template.tgz
+pnpm --filter @vite-react-chrome-extension/plugin pack --out .cache/plugin.tgz
+```
+
+Create a project in an empty directory outside the repository from the packed CLI, then install the local plugin tarball:
+
+```bash
+pnpm dlx <repo>/.cache/template.tgz create my-extension --eslint --prettier
+cd my-extension
+pnpm add -D --save-exact <repo>/.cache/plugin.tgz
+pnpm run build
+```
+
+Replace `<repo>` with the absolute path to this repository. Packed tarballs are for local verification only; never commit machine-specific paths into the template or publish configuration.
+
+## Documentation site
+
+```bash
+pnpm run dev:site
+pnpm run check:site
+pnpm run build:site
+```
 
 ## Build and verification
 

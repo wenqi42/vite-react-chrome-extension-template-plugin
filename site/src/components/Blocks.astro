@@ -1,6 +1,6 @@
 ---
 import type { Block, Lang } from '../content/types'
-import { ui } from '../i18n'
+import { ui, withBase } from '../i18n'
 import CodeBlock from './CodeBlock.astro'
 import CommandBlock from './CommandBlock.astro'
 import Inline from './Inline.astro'
@@ -17,6 +17,9 @@ const isOff = (value: string) => /不支持|Not supported/.test(value)
 
 {
   blocks.map(block => {
+    if (block.kind === 'image') {
+      return <img class="doc-image" width="360" src={withBase(block.src)} alt={block.alt} />
+    }
     if (block.kind === 'text') {
       return (
         <p class="doc-text">
@@ -81,7 +84,7 @@ const isOff = (value: string) => /不支持|Not supported/.test(value)
     return (
       <p class="doc-note">
         <span class="doc-note-mark" aria-hidden="true">!</span>
-        <Inline text={block.text} />
+        <span class="doc-note-text"><Inline text={block.text} /></span>
       </p>
     )
   })

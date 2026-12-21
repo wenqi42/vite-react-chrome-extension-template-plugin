@@ -4,10 +4,9 @@ interface Props {
   label?: string
   copyLabel: string
   copiedLabel: string
-  typed?: boolean
 }
 
-const { lines, label = 'shell', copyLabel, copiedLabel, typed = false } = Astro.props
+const { lines, label = 'shell', copyLabel, copiedLabel } = Astro.props
 ---
 
 <div class="cmd" data-cmd>
@@ -23,7 +22,7 @@ const { lines, label = 'shell', copyLabel, copiedLabel, typed = false } = Astro.
       lines.map(line => (
         <div class="cmd-line" data-cmd-line>
           <span class="cmd-prompt" aria-hidden="true">$</span>
-          <span class="cmd-text" data-typed={typed ? line : undefined}>
+          <span class="cmd-text">
             {line}
           </span>
         </div>

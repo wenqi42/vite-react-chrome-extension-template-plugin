@@ -1,7 +1,6 @@
 import type { DocsContent, Lang } from './types'
 
 const manifestConfig = `import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
 import chromeExtension, {
   defineBackground,
   defineManifest,
@@ -16,10 +15,10 @@ const manifest = defineManifest(({ mode }) => ({
 export default defineConfig({
   base: './',
   plugins: [
-    react(),
     chromeExtension({
       manifest,
       background: defineBackground('src/background.ts'),
+      tailwind: false,
     }),
   ],
 })`
@@ -48,7 +47,6 @@ await chrome.scripting.registerContentScripts([
 chrome.scripting.executeScript({ target: { tabId }, files: ['../scripts/reader.ts'] })`
 
 const dynamicConfig = `chromeExtension({
-  // 数组：用文件名生成 id · 对象：自己指定 id
   contentScripts: { dynamic: ['modules/scripts/highlight.ts'] },
 })`
 
@@ -72,26 +70,38 @@ const hmrConfig = `chromeExtension({
 export const features: Record<Lang, DocsContent> = {
   zh: {
     meta: {
-      title: '功能 — Vite React Chrome Extension',
-      description: '插件和 CLI 的能力说明：每项能力是什么、怎么用、需要注意什么。',
+      title: '脚本注入、权限与热更新 | Vite React Chrome Extension',
+      description: '按使用场景选择 Chrome 内容脚本的注入方式，了解 Vite 如何找到 TypeScript 入口、生成 Manifest 和记录权限来源。',
     },
-    eyebrow: 'FEATURES',
-    title: '功能',
-    intro: '每一项只讲三件事：它解决什么问题、怎么写、有什么要注意的。',
+    eyebrow: 'Chrome MV3',
+    title: '扩展是怎么打包的',
+    intro: '脚手架提供了四个 React 页面和一个后台 worker。要把功能放进用户正在浏览的网页，先决定脚本应该在什么时候运行。',
     sections: [
       {
+        id: 'injection', code: '01', title: '选择注入方式',
+        summary: '同一个 `reader.ts`，可以随网页加载，也可以等用户点击图标后再执行。',
+        blocks: [
+          { kind: 'table', head: ['使用场景', '入口写在哪', '谁负责执行'], rows: [
+            ['每次打开匹配网页都运行', '[manifest.content_scripts](#content)', 'Chrome 按静态规则注入'],
+            ['用户为某个站点开启阅读模式', '[registerContentScripts](#dynamic) 的 `js` 和 `css`', 'worker 注册，Chrome 在后续匹配页面注入'],
+            ['只处理当前标签页', '[executeScript](#dynamic) 或 `insertCSS` 的 `files`', '扩展在用户操作后发起调用'],
+          ] },
+          { kind: 'text', text: '后两种写法可以直接填 `./reader.ts`。插件把能静态解析的路径作为入口，只改写产物路径，保留你写的匹配规则和调用时机。看[完整的阅读模式示例](/guide/#install)。' },
+        ],
+      },
+      {
         id: 'manifest',
-        code: '01',
-        title: 'Manifest 自动生成',
+        code: '02',
+        title: '生成 Manifest',
         summary:
-          '入口、权限、图标都从项目里推导出来；你写的 manifest 是最后一层覆盖。构建结束时，插件会把真实的产物文件名写回 Manifest。',
+          '插件根据页面、worker 和脚本入口生成 `manifest.json`，再应用你的 `manifest` 配置，最后写入构建后的真实路径。',
         blocks: [
           { kind: 'code', filename: 'vite.config.ts', code: manifestConfig },
           {
             kind: 'list',
             items: [
-              '对象递归合并，数组整体替换——想整段改写 `content_scripts` 就直接给数组。',
-              '支持对象、Promise 和 `(mode) => manifest` 工厂，可以按开发/生产给不同配置。',
+              '对象递归合并，数组整体替换。显式 `permissions` 还会与推导权限合并去重。',
+              '支持对象、Promise 和接收 Vite 环境的函数。示例里的 `mode` 用来区分开发版和生产版的名称。',
               '页面、background、content script 里写的源码路径会被纳入构建，并自动换成产物文件名。',
               '图标请用 PNG：Chrome 只加载栅格格式的 manifest 图标，SVG 会被静默替换成首字母图标。',
             ],
@@ -104,9 +114,9 @@ export const features: Record<Lang, DocsContent> = {
       },
       {
         id: 'pages',
-        code: '02',
+        code: '03',
         title: '页面入口发现',
-        summary: '在 modules/ 下建一个页面目录，插件自动发现并写进 Manifest。',
+        summary: '插件会查找 `modules` 下各页面的 `index.html`。例如添加 `modules/options/index.html` 后，Chrome 就能从扩展管理页打开选项页。',
         blocks: [
           {
             kind: 'table',
@@ -132,8 +142,8 @@ export const features: Record<Lang, DocsContent> = {
       },
       {
         id: 'background',
-        code: '03',
-        title: 'background 用 TypeScript 写',
+        code: '04',
+        title: '后台 Service Worker',
         summary: '`defineBackground()` 把 worker 源码纳入构建，并固定输出文件名。',
         blocks: [
           { kind: 'code', filename: 'vite.config.ts', code: backgroundConfig },
@@ -149,8 +159,8 @@ export const features: Record<Lang, DocsContent> = {
       },
       {
         id: 'content',
-        code: '04',
-        title: 'content script 独立打包',
+        code: '05',
+        title: '静态内容脚本',
         summary: 'content script 默认输出成一个没有顶层 import 的独立文件，样式和资源自动声明为可访问。',
         blocks: [
           { kind: 'code', filename: 'vite.config.ts', code: contentConfig },
@@ -167,12 +177,17 @@ export const features: Record<Lang, DocsContent> = {
       },
       {
         id: 'dynamic',
-        code: '05',
-        title: '运行时注入的脚本',
+        code: '06',
+        title: '动态注册与按需注入',
         summary:
           '用 `chrome.scripting` 在运行时注入的脚本不属于 `manifest.content_scripts`。插件会自动找到这些调用，把里面的路径纳入构建并替换成产物路径——不需要导入任何插件 API。',
         blocks: [
           { kind: 'code', filename: 'modules/background/background.ts', code: dynamicNative },
+          { kind: 'table', head: ['源码中的引用', '构建后的引用'], monoCols: [0], rows: [
+            ['../scripts/highlight.ts', '`scripts/highlight.js`'],
+            ['../scripts/highlight.css', 'Vite 输出的样式文件路径'],
+            ['../scripts/reader.ts', '`scripts/reader.js`'],
+          ] },
           {
             kind: 'list',
             items: [
@@ -183,24 +198,24 @@ export const features: Record<Lang, DocsContent> = {
             ],
           },
           { kind: 'code', filename: 'vite.config.ts', code: dynamicConfig },
+          { kind: 'text', text: '显式声明时，按 ID 从 `chrome-extension-dynamic-scripts.json` 取实际路径。两个目录都有 `index.ts` 时，可以[给入口设置不同的 ID](/guide/#dynamic-scripts)。' },
         ],
         limits: [
-          '匹配规则、host 权限和注册时机由你的代码决定。',
+          '匹配规则、主机权限和注册时机由你的代码决定。默认资源分组对 HTTP 和 HTTPS 页面可见，发布前检查 `web_accessible_resources`。',
           '扩展重载或更新后，`registerContentScripts` 的注册需要重新建立。',
           '动态脚本改动在开发模式下会触发整扩展重载。',
         ],
       },
       {
         id: 'permissions',
-        code: '06',
-        title: '权限自动补齐',
-        summary: '插件分析代码里实际用到的 `chrome.*` API，自动把需要的权限写进 Manifest，并与手写的权限合并去重。',
+        code: '07',
+        title: '权限推导与来源',
+        summary: '调用 `chrome.storage.local.get()` 时，插件会把 `storage` 写入 Manifest。要找出是哪份代码引入了权限，可以查看 [Doctor 报告](/guide/#permissions)。',
         blocks: [
           {
             kind: 'list',
             items: [
-              '基于 AST 的成员访问分析，不是字符串搜索，改名或注释不会误判。',
-              '映射覆盖 Chrome 官方文档里的所有 namespace。',
+              '插件使用 Babel 解析参与构建的模块，查找 `chrome.*` 和 `browser.*` 成员访问。注释和字符串里的 API 名称不会触发推导。',
               '遇到没见过的 namespace 只会给 warning，不会偷偷加权限。',
               '产物里的 `chrome-extension-diagnostics.json` 会写明每个权限是手写的还是推导出来的。',
             ],
@@ -214,7 +229,7 @@ export const features: Record<Lang, DocsContent> = {
       },
       {
         id: 'tailwind',
-        code: '07',
+        code: '08',
         title: 'Tailwind CSS 4',
         summary: '默认接入 Tailwind CSS 4；不想要就关掉。',
         blocks: [
@@ -231,7 +246,7 @@ export const features: Record<Lang, DocsContent> = {
       },
       {
         id: 'reload',
-        code: '08',
+        code: '09',
         title: '开发自动更新',
         summary: '`pnpm run dev` 会持续构建扩展，并根据改动范围决定刷新页面还是重载扩展。',
         blocks: [
@@ -241,7 +256,7 @@ export const features: Record<Lang, DocsContent> = {
               '只改了页面：扩展页面刷新，worker 继续运行。',
               '改了 background、content script、Manifest 或共享依赖：整个扩展重载。',
               '构建失败时不会推送更新，保留上一次成功的产物。',
-              '开发服务器重启后会自动重连。',
+              '开发服务器在相同地址重启后会自动重连。端口或协议变化后重新加载扩展。',
             ],
           },
         ],
@@ -253,9 +268,9 @@ export const features: Record<Lang, DocsContent> = {
       },
       {
         id: 'content-hmr',
-        code: '09',
-        title: 'content script 原地更新',
-        summary: '开启后，改完 content script 不用刷新宿主页面。',
+        code: '10',
+        title: '静态脚本原地更新',
+        summary: '先在 `manifest.content_scripts` 声明静态入口，开启 HMR，再用 `defineContentScript()` 管理挂载。修改输入框时，可以在宿主页保留刚才输入的草稿。见[完整配置](/guide/#content-hmr)。',
         blocks: [
           { kind: 'code', filename: 'vite.config.ts', code: hmrConfig },
           { kind: 'code', filename: 'src/content.ts', code: contentLifecycle },
@@ -275,9 +290,9 @@ export const features: Record<Lang, DocsContent> = {
       },
       {
         id: 'react-refresh',
-        code: '10',
-        title: 'React 组件保留状态',
-        summary: 'content script 里用了 React 时，Fast Refresh 自动生效，不需要额外配置。',
+        code: '11',
+        title: 'React Fast Refresh',
+        summary: '开启[静态脚本原地更新](#content-hmr)后，插件在脚本依赖中发现 React 就会启用 Fast Refresh。比如修改浮窗里的按钮文字，组件内的计数仍能保留。',
         blocks: [
           {
             kind: 'list',
@@ -291,28 +306,28 @@ export const features: Record<Lang, DocsContent> = {
         limits: [
           '清理函数里不要卸载需要保留状态的 root。',
           '模块级副作用仍然需要自己清理。',
-          '其它框架目前没有 Fast Refresh。',
+          '其他框架没有 React Fast Refresh。弹窗、选项页等扩展页面刷新时会丢失页面状态。',
         ],
       },
       {
         id: 'doctor',
-        code: '11',
-        title: '扩展体检',
-        summary: '对构建产物做静态检查，也可以连到正在运行的 Chrome 上看实际状态。',
+        code: '12',
+        title: 'Extension Doctor',
+        summary: '构建成功后仍可能遇到缺少资源、worker 未启动等问题。先检查磁盘上的 `dist`，再按需检查开发服务器和 Chrome。',
         blocks: [
           {
             kind: 'commands',
-            label: '三种用法',
+            label: '静态检查',
             lines: [
               'pnpm exec chrome-extension-doctor --dist dist --json',
-              'pnpm exec chrome-extension-doctor --dist dist --dev-url http://localhost:5173',
-              'pnpm exec chrome-extension-doctor --cdp http://localhost:9222 --extension-id <id>',
             ],
           },
           {
             kind: 'list',
             items: [
-              '报告区分手写权限、推导权限和未知来源，每个问题都带 code 和修复提示。',
+              '用 `--dev-url http://localhost:5173` 核对开发服务的输出目录和构建状态。',
+              '已加载扩展并开启远程调试时，追加 `--cdp http://localhost:9222 --extension-id <id>` 检查 Chrome 中的 worker 与页面。把 `<id>` 换成实际扩展 ID。',
+              '报告区分手写权限、推导权限和未知来源。`skipped` 意味着检查未执行。',
               '有 error 时返回非零退出码，方便接进 CI。',
             ],
           },
@@ -324,7 +339,7 @@ export const features: Record<Lang, DocsContent> = {
       },
       {
         id: 'template',
-        code: '12',
+        code: '13',
         title: '项目模板',
         summary: 'CLI 生成 React + TypeScript 项目：四个页面模块、background、中英文文案和可选工具。',
         blocks: [
@@ -343,31 +358,50 @@ export const features: Record<Lang, DocsContent> = {
           },
         ],
         limits: ['不带参数时 CLI 会逐项询问；脚本里跑请把选择都写成参数。'],
-      }
+      },
+      {
+        id: 'not-supported', code: '14', title: '适用范围',
+        summary: '当前目标是 Chrome Manifest V3，支持 Vite 5、6 和 7。React 是脚手架的默认选择，插件也能用于原生 DOM 项目。',
+        blocks: [
+          { kind: 'text', text: '目前没有 Firefox 构建目标。开发时，扩展页面刷新会重置状态，动态注入的脚本改动会重载扩展。Doctor 检查常见的 Manifest 错误，仍需在 Chrome 中验证实际行为。' },
+        ],
+      },
     ],
   },
   en: {
     meta: {
-      title: 'Features — Vite React Chrome Extension',
-      description: 'What the plugin and CLI do: the problem each capability solves, how to write it, and what to know.',
+      title: 'Script injection, permissions and HMR | Vite React Chrome Extension',
+      description: 'Choose when to run content scripts. See how Vite builds TypeScript entries, generates a manifest and records permission sources.',
     },
-    eyebrow: 'FEATURES',
-    title: 'Features',
-    intro: 'Each item answers three questions: what problem it solves, how to write it, and what to watch out for.',
+    eyebrow: 'Chrome MV3',
+    title: 'How the build works',
+    intro: 'The starter provides four React pages and a background worker. To add a feature to a page someone is browsing, first decide when the script should run.',
     sections: [
       {
+        id: 'injection', code: '01', title: 'Choose when to inject',
+        summary: 'The same `reader.ts` can run on every visit or wait for a toolbar click.',
+        blocks: [
+          { kind: 'table', head: ['When to run', 'Where to declare it', 'How it runs'], rows: [
+            ['Every matching visit', '[manifest.content_scripts](#content)', 'Chrome applies the static rules'],
+            ['After reader mode is enabled for a site', '`js` and `css` in [registerContentScripts](#dynamic)', 'Chrome injects on matching visits after registration'],
+            ['Once in the current tab', '`files` in [executeScript](#dynamic) or `insertCSS`', 'Your extension calls the API in response to an action'],
+          ] },
+          { kind: 'text', text: 'Both dynamic approaches accept `./reader.ts` directly. The plugin builds statically resolvable files and rewrites their paths. Your code controls the timing and matches. See the [reader mode example](/en/guide/#install).' },
+        ],
+      },
+      {
         id: 'manifest',
-        code: '01',
+        code: '02',
         title: 'Generated Manifest',
         summary:
-          'Entries, permissions and icons are derived from the project, and the manifest you write is the final layer on top. At emit time the plugin writes the real output file names back into the Manifest.',
+          'The plugin builds a manifest from your pages, worker and content scripts, applies your manifest overrides and writes the emitted filenames into manifest.json.',
         blocks: [
           { kind: 'code', filename: 'vite.config.ts', code: manifestConfig },
           {
             kind: 'list',
             items: [
-              'Objects merge recursively and arrays replace whole values — pass an array when you want to rewrite `content_scripts` entirely.',
-              'It accepts an object, a Promise or a `(mode) => manifest` factory, so development and production can differ.',
+              'Objects merge recursively and arrays replace whole values. Explicit `permissions` also merge with inferred permissions, removing duplicates.',
+              'Pass an object, a Promise or a function that receives the Vite environment. The example uses `mode` to distinguish development builds by name.',
               'Source paths written in pages, the background worker and content scripts join the build and are replaced with output file names.',
               'Use PNG icons: Chrome only loads raster manifest icons and silently replaces SVG entries with a letter icon.',
             ],
@@ -380,9 +414,9 @@ export const features: Record<Lang, DocsContent> = {
       },
       {
         id: 'pages',
-        code: '02',
+        code: '03',
         title: 'Page entry discovery',
-        summary: 'Create a page directory under modules/ and the plugin discovers it and writes it into the Manifest.',
+        summary: 'The plugin looks for `index.html` files under `modules`. For example, add `modules/options/index.html` to make your settings page available from Chrome’s extension manager.',
         blocks: [
           {
             kind: 'table',
@@ -408,8 +442,8 @@ export const features: Record<Lang, DocsContent> = {
       },
       {
         id: 'background',
-        code: '03',
-        title: 'Background worker in TypeScript',
+        code: '04',
+        title: 'Background worker',
         summary: '`defineBackground()` adds the worker source to the build and keeps a stable output name.',
         blocks: [
           { kind: 'code', filename: 'vite.config.ts', code: backgroundConfig },
@@ -425,8 +459,8 @@ export const features: Record<Lang, DocsContent> = {
       },
       {
         id: 'content',
-        code: '04',
-        title: 'Standalone content scripts',
+        code: '05',
+        title: 'Static content scripts',
         summary: 'Content scripts are emitted as a standalone file without top-level imports, and styles and assets are declared accessible automatically.',
         blocks: [
           { kind: 'code', filename: 'vite.config.ts', code: contentConfig },
@@ -443,12 +477,17 @@ export const features: Record<Lang, DocsContent> = {
       },
       {
         id: 'dynamic',
-        code: '05',
-        title: 'Runtime-injected scripts',
+        code: '06',
+        title: 'Dynamic scripts',
         summary:
-          'Scripts injected with `chrome.scripting` are not part of `manifest.content_scripts`. The plugin finds those calls, adds their paths to the build and rewrites them to output paths — no plugin API to import.',
+          'Use native `chrome.scripting` calls for scripts that run on demand. The build collects the source paths directly, without a special import or a second entry in `manifest.content_scripts`.',
         blocks: [
           { kind: 'code', filename: 'modules/background/background.ts', code: dynamicNative },
+          { kind: 'table', head: ['Source path', 'Built reference'], monoCols: [0], rows: [
+            ['../scripts/highlight.ts', '`scripts/highlight.js`'],
+            ['../scripts/highlight.css', 'The stylesheet path emitted by Vite'],
+            ['../scripts/reader.ts', '`scripts/reader.js`'],
+          ] },
           {
             kind: 'list',
             items: [
@@ -459,24 +498,24 @@ export const features: Record<Lang, DocsContent> = {
             ],
           },
           { kind: 'code', filename: 'vite.config.ts', code: dynamicConfig },
+          { kind: 'text', text: 'Read explicit entries by ID from `chrome-extension-dynamic-scripts.json`. If two folders both contain `index.ts`, [assign distinct IDs](/en/guide/#dynamic-scripts).' },
         ],
         limits: [
-          'Matches, host permissions and registration timing stay in your code.',
+          'Your code controls matching, host permissions and registration timing. Review `web_accessible_resources` before release. Dynamic resources default to HTTP and HTTPS pages.',
           '`registerContentScripts` registrations must be recreated after an extension reload or update.',
           'Changing a runtime script in development reloads the extension.',
         ],
       },
       {
         id: 'permissions',
-        code: '06',
-        title: 'Automatic permissions',
-        summary: 'The plugin reads the `chrome.*` APIs your code actually uses, writes the required permissions into the Manifest and merges them with the ones you declared.',
+        code: '07',
+        title: 'Permission sources',
+        summary: 'Calling `chrome.storage.local.get()` adds `storage` to the manifest. The [Doctor report](/en/guide/#permissions) shows which file introduced it.',
         blocks: [
           {
             kind: 'list',
             items: [
-              'Inference is AST-based member access, not substring search, so renames and comments do not mislead it.',
-              'The map covers every namespace in the official Chrome documentation.',
+              'Babel parses `chrome.*` and `browser.*` member access in modules included in the build. Comments and strings containing API names have no effect.',
               'An unknown namespace only produces a warning and never adds a permission.',
               '`chrome-extension-diagnostics.json` in the output records whether each permission was declared or inferred.',
             ],
@@ -490,7 +529,7 @@ export const features: Record<Lang, DocsContent> = {
       },
       {
         id: 'tailwind',
-        code: '07',
+        code: '08',
         title: 'Tailwind CSS 4',
         summary: 'Tailwind CSS 4 is enabled by default, and you can switch it off.',
         blocks: [
@@ -507,7 +546,7 @@ export const features: Record<Lang, DocsContent> = {
       },
       {
         id: 'reload',
-        code: '08',
+        code: '09',
         title: 'Development updates',
         summary: '`pnpm run dev` keeps building the extension and decides whether to refresh pages or reload the extension based on what changed.',
         blocks: [
@@ -517,7 +556,7 @@ export const features: Record<Lang, DocsContent> = {
               'Page-only edits: extension pages refresh and the worker keeps running.',
               'Background, content-script, Manifest or shared dependency edits: the whole extension reloads.',
               'A failed build pushes nothing and keeps the last successful output.',
-              'The client reconnects after the dev server restarts.',
+              'The client reconnects after a restart at the same address. Reload the extension after a port or protocol change.',
             ],
           },
         ],
@@ -529,9 +568,9 @@ export const features: Record<Lang, DocsContent> = {
       },
       {
         id: 'content-hmr',
-        code: '09',
-        title: 'In-place content updates',
-        summary: 'With the option on, a content-script change does not need a host page refresh.',
+        code: '10',
+        title: 'Content script HMR',
+        summary: 'Declare a static entry in `manifest.content_scripts`, opt into HMR and register a lifecycle with `defineContentScript()`. You can then keep a draft while editing the overlay. See the [complete setup](/en/guide/#content-hmr).',
         blocks: [
           { kind: 'code', filename: 'vite.config.ts', code: hmrConfig },
           { kind: 'code', filename: 'src/content.ts', code: contentLifecycle },
@@ -551,9 +590,9 @@ export const features: Record<Lang, DocsContent> = {
       },
       {
         id: 'react-refresh',
-        code: '10',
-        title: 'React components keep state',
-        summary: 'When a content script uses React, Fast Refresh is on automatically with no extra configuration.',
+        code: '11',
+        title: 'React Fast Refresh',
+        summary: 'With [content script HMR](#content-hmr) enabled, the plugin turns on Fast Refresh when the content script imports React. Editing a button label can keep a counter in the same component.',
         blocks: [
           {
             kind: 'list',
@@ -567,28 +606,28 @@ export const features: Record<Lang, DocsContent> = {
         limits: [
           'Cleanup should not unmount a root whose state must survive.',
           'Module-level side effects still need explicit cleanup.',
-          'Other frameworks get no Fast Refresh today.',
+          'Other frameworks do not get React Fast Refresh. Popup and options page reloads reset their state.',
         ],
       },
       {
         id: 'doctor',
-        code: '11',
-        title: 'Extension checkup',
-        summary: 'Inspects the built output, and can attach to a running Chrome to see the actual state.',
+        code: '12',
+        title: 'Extension Doctor',
+        summary: 'A successful build can still have a missing file or a worker that fails to start. Check `dist` first, then inspect the development server or Chrome as needed.',
         blocks: [
           {
             kind: 'commands',
-            label: 'Three ways to run it',
+            label: 'Static checks',
             lines: [
               'pnpm exec chrome-extension-doctor --dist dist --json',
-              'pnpm exec chrome-extension-doctor --dist dist --dev-url http://localhost:5173',
-              'pnpm exec chrome-extension-doctor --cdp http://localhost:9222 --extension-id <id>',
             ],
           },
           {
             kind: 'list',
             items: [
-              'Reports distinguish declared, inferred and unknown permission provenance, and every issue carries a code and a hint.',
+              'Add `--dev-url http://localhost:5173` to check the development server’s output directory and build status.',
+              'With remote debugging enabled and the extension loaded, add `--cdp http://localhost:9222 --extension-id <id>` to inspect workers and pages. Replace `<id>` with the extension ID.',
+              'The report separates explicit, inferred and unknown permission sources. A check marked `skipped` did not run.',
               'Errors produce a nonzero exit code, which makes it easy to use in CI.',
             ],
           },
@@ -600,7 +639,7 @@ export const features: Record<Lang, DocsContent> = {
       },
       {
         id: 'template',
-        code: '12',
+        code: '13',
         title: 'Project template',
         summary: 'The CLI generates a React + TypeScript project with four page modules, a background worker, bilingual copy and optional tooling.',
         blocks: [
@@ -622,20 +661,11 @@ export const features: Record<Lang, DocsContent> = {
       },
       {
         id: 'not-supported',
-        code: '13',
-        title: 'Not available yet',
-        summary: 'Stated plainly, so plans do not assume these exist.',
+        code: '14',
+        title: 'Compatibility',
+        summary: 'The plugin targets Chrome Manifest V3 with Vite 5, 6 or 7. The starter uses React, but you can use the plugin with plain DOM APIs too.',
         blocks: [
-          {
-            kind: 'list',
-            items: [
-              'State-preserving HMR for extension pages.',
-              'In-place updates for runtime-injected scripts (the extension reloads today).',
-              'Fast Refresh for non-React frameworks.',
-              'Firefox targets.',
-              'Complete Chrome Manifest schema validation.',
-            ],
-          },
+          { kind: 'text', text: 'There is no Firefox build target. Extension page reloads reset page state, and edits to dynamic scripts reload the extension. Doctor checks common manifest errors. Test the extension in Chrome to verify runtime behavior.' },
         ],
       },
     ],

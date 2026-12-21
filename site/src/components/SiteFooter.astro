@@ -24,7 +24,7 @@ const t = ui[lang]
         {
           repoDocs.map(doc => (
             <li>
-              <a href={`${repoUrl}/blob/${repoBranch}/${doc.path}`} target="_blank" rel="noreferrer">
+              <a href={`${repoUrl}/tree/${repoBranch}/${doc.path}`} target="_blank" rel="noreferrer">
                 {doc.label}
               </a>
             </li>
@@ -41,5 +41,5 @@ const t = ui[lang]
       </ul>
     </div>
   </div>
-  <p class="site-footer-meta">MIT · {t.builtWith}</p>
+  <p class="site-footer-meta">MIT · <a href={repoUrl}>GitHub</a> · <a href={`${repoUrl}/issues`}>Issues</a></p>
 </footer>

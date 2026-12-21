@@ -1,8 +1,8 @@
 # @vite-react-chrome-extension/template
 
-Create a React + TypeScript Chrome Manifest V3 extension powered by Vite.
+Start a Chrome MV3 extension with Vite, React and TypeScript. Keep the pages you need and reference `.ts` files directly in native `chrome.scripting` calls.
 
-Read the bilingual documentation site for guides and examples: [wenqi42.github.io/vite-react-chrome-extension-template-plugin](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/).
+[Create a project](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#quick-start) · [Build a reader mode](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#install)
 
 [English](#english) · [简体中文](#简体中文)
 
@@ -23,7 +23,7 @@ Wait for the first successful build, enable Developer mode in `chrome://extensio
 pnpm run build
 ```
 
-Node.js 18 or newer is required.
+Node.js 18 or newer is required. If pnpm reports implicit `any` for `chunk` or `asset` in `vite.config.ts`, see [the TypeScript check before release](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#verify).
 
 ### CLI usage
 
@@ -101,7 +101,7 @@ pnpm run format:check # when Prettier was selected
 
 ## 简体中文
 
-创建一个由 Vite 驱动的 React + TypeScript Chrome Manifest V3 扩展项目。
+用 Vite、React 和 TypeScript 创建 Chrome MV3 扩展。保留需要的页面，按需注入的脚本可以直接在 `chrome.scripting` 调用里写 `.ts` 路径。
 
 完整指南和示例见在线文档站点：[wenqi42.github.io/vite-react-chrome-extension-template-plugin](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/)。
 
@@ -120,7 +120,7 @@ pnpm run dev
 pnpm run build
 ```
 
-需要 Node.js 18 或更高版本。
+需要 Node.js 18 或更高版本。如果 pnpm 项目在 `vite.config.ts` 报 `chunk` 或 `asset` 隐式 `any`，请看[发布前的类型检查](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/guide/#verify)。
 
 ### CLI 用法
 

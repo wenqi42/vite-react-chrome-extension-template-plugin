@@ -1,8 +1,8 @@
 # @vite-react-chrome-extension/plugin
 
-Build Chrome Manifest V3 extensions with Vite. The plugin generates `manifest.json`, compiles extension pages, the background service worker and content scripts, infers permissions from `chrome.*` / `browser.*` usage, and provides development reload, content-script HMR and React Fast Refresh.
+Build Chrome MV3 extensions in an existing Vite project. Write `files: ['./reader.ts']` in `chrome.scripting.executeScript` and the plugin builds `scripts/reader.js` and rewrites the call.
 
-Read the bilingual documentation site for guides and examples: [wenqi42.github.io/vite-react-chrome-extension-template-plugin](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/).
+[Reader mode example](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#install) · [Trace a permission](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#permissions) · [Content script HMR](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#content-hmr)
 
 [English](#english) · [简体中文](#简体中文)
 
@@ -103,7 +103,7 @@ chromeExtension({
 
 The plugin adds every resolvable page, background and content-script source file to the Vite build and rewrites the Manifest references to the emitted files. Imported CSS, static assets and dynamic chunks are collected into `web_accessible_resources`. Use `contentScripts: { standalone: false }` when the project should own content-script output.
 
-Scripts injected at runtime with `chrome.scripting` do not need a plugin entry. The plugin scans `executeScript({ files })`, `insertCSS({ files })` and `registerContentScripts([{ js, css }])` calls (including `browser.scripting.*`) and builds the referenced static paths as stable `scripts/<id>.js` files:
+The plugin looks for static paths in `executeScript({ files })`, `insertCSS({ files })` and `registerContentScripts([{ js, css }])`, including `browser.scripting.*`. Scripts become `scripts/<id>.js`. Stylesheets go through Vite’s CSS pipeline. Both references are rewritten in place.
 
 ```ts
 // background.ts
@@ -218,7 +218,7 @@ More details and examples: [documentation site](https://wenqi42.github.io/vite-r
 
 ## 简体中文
 
-使用 Vite 构建 Chrome Manifest V3 扩展。插件负责生成 `manifest.json`、编译扩展页面、background service worker 和 content script，根据 `chrome.*` / `browser.*` 调用推导权限，并提供开发期自动 reload、content script HMR 和 React Fast Refresh。
+在已有 Vite 项目里开发 Chrome MV3 扩展。直接在 `chrome.scripting.executeScript` 里写 `files: ['./reader.ts']`，插件会生成 `scripts/reader.js` 并改好调用路径。
 
 完整指南和示例见在线文档站点：[wenqi42.github.io/vite-react-chrome-extension-template-plugin](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/)。
 
@@ -319,7 +319,7 @@ chromeExtension({
 
 插件会把所有可解析的页面、background 和 content script 源码加入 Vite 构建，并把 Manifest 中的路径改写为实际产物。被引用的 CSS、静态资源和动态 chunk 会进入 `web_accessible_resources`。如果希望项目自己管理 content script 产物，设置 `contentScripts: { standalone: false }`。
 
-通过 `chrome.scripting` 在运行时注入的脚本不需要额外入口。插件会扫描 `executeScript({ files })`、`insertCSS({ files })` 和 `registerContentScripts([{ js, css }])`（包括 `browser.scripting.*`），将静态路径编译为稳定的 `scripts/<id>.js`：
+插件从 `executeScript({ files })`、`insertCSS({ files })` 和 `registerContentScripts([{ js, css }])` 里收集静态路径，也支持 `browser.scripting.*`。脚本输出为 `scripts/<id>.js`，样式由 Vite 处理，两类引用都会改成对应的产物路径。
 
 ```ts
 // background.ts

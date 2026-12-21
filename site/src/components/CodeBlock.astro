@@ -1,13 +1,27 @@
 ---
+import { Code } from 'astro:components'
+
 interface Props {
   code: string
   filename?: string
+  highlight?: number
 }
 
-const { code, filename } = Astro.props
+const { code, filename, highlight } = Astro.props
+const lang = filename?.endsWith('.ts') ? 'ts' : filename?.endsWith('.js') ? 'js' : filename?.endsWith('.json') ? 'json' : 'text'
 ---
 
 <figure class="code">
   {filename && <figcaption class="code-head">{filename}</figcaption>}
-  <pre class="code-body"><code>{code}</code></pre>
+  <Code
+    class="code-body"
+    lang={lang}
+    theme="github-dark"
+    code={code}
+    transformers={[{
+      line(node, line) {
+        if (line === highlight) this.addClassToHast(node, 'changed-line')
+      },
+    }]}
+  />
 </figure>

@@ -2,88 +2,57 @@
 
 **中文** · [English](https://github.com/wenqi42/vite-react-chrome-extension-template-plugin/blob/master/README.md)
 
-一个面向 Chrome Manifest V3 的 Vite 工具集，包含：
+**基于 Vite 和 React 的 Chrome 扩展开发脚手架，让你在原生 `chrome.scripting` 调用里直接写 TypeScript 文件路径。**
 
-- `@vite-react-chrome-extension/plugin`：生成 Manifest、编译页面/background/content script，并提供开发自动 reload、content script 原地 HMR、内置 React Fast Refresh 和动态 content script 构建。
-- `@vite-react-chrome-extension/template`：创建 React + TypeScript 扩展模板。
-- `packages/skills/`：面向 AI 助手的插件接入与模板创建指南。
-- `examples/basic-extension`：React 示例。
-- `examples/vanilla-extension`：不依赖 React 的原生 DOM 示例。
-- `examples/network-rewrite-extension`：side panel 网络响应改写示例。
-- `site/`：基于 Astro 的中英文双语文档站点，介绍能力与使用方式（[在线访问](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/)）。
-- `docs/`：验收矩阵、能力路线图和 feature 文档。
-
-## 能力概览
-
-状态与命令和 [验收矩阵](docs/acceptance-matrix.md) 保持一致。
-
-| 能力 | 状态 | 入口 / 验证 |
-| --- | --- | --- |
-| MV3 Manifest 生成与合并 | 现有 | `defineManifest()` |
-| 页面入口发现 | 现有 | `modules/{popup,options,sidepanel,devtools}/index.html` |
-| background source entry | 现有 | `defineBackground()` |
-| content script standalone IIFE | 现有 | `contentScripts` |
-| 动态 content script | 现有 | 原生 `chrome.scripting` 调用自动收集；`contentScripts.dynamic` 兜底；浏览器套件 `dynamic-scripts` |
-| AST 权限推导 | 现有 | `autoPermissions`；浏览器套件 `permission-map` |
-| Tailwind CSS 4 | 现有 | 默认开启，可选 peer；`tailwind: false` 关闭 |
-| 开发自动 reload | 现有 | 浏览器套件 `dev-reload` |
-| Content script 原地 HMR | 现有 | `contentScripts: { hmr: true }` + `defineContentScript`；浏览器套件 `content-hmr` |
-| Content script React Fast Refresh | 现有（内置） | 模块图含 React 时自动启用；浏览器套件 `react-refresh` |
-| 扩展页面状态保留 HMR | 不支持 | 后续方向 |
-| Firefox target | 不支持 | 后续方向 |
-| Extension Doctor | 现有 | `pnpm exec chrome-extension-doctor --dist dist` |
-| 模板四模块与 `_locales` | 现有 | `create <dir> --eslint --prettier --tailwind --css` |
-| 生成项目自动验收 | 现有 | `pnpm run test:acceptance`（36 组合） |
-| 文档站点 | 现有 | `pnpm run dev:site` / `check:site` / `build:site` |
-
-## 文档站点
-
-仓库内置了一套中英文双语的静态文档站点，内容是插件与 CLI 的能力说明和使用方式。在线访问：[wenqi42.github.io/vite-react-chrome-extension-template-plugin](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/)。站点代码在 `site/` workspace 中，不参与扩展产物构建：
-
-```bash
-pnpm run dev:site
-pnpm run check:site
-pnpm run build:site
-```
-
-站点使用 Astro 输出静态 HTML，是给使用者看的介绍文档：首页（亮点、快速开始、功能卡片）、功能页（每项功能是什么、怎么用、注意事项）和使用指南页（安装、CLI 参数、项目结构、插件配置项、开发工作流、常见现象）。每个页面都有 `/` 与 `/en/` 两个路由，头部语言切换保持当前页面。Tailwind 4 通过 PostCSS 接入，字体由 `@fontsource/*` 自托管，动效使用 `motion` 并在 `prefers-reduced-motion` 下关闭。详见 [技术库文档站点](docs/features/case-18-library-site.md)。
+[在线示例与文档](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/) · [接入已有项目](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/guide/#install) · [React 示例](examples/basic-extension) · [原生 DOM 示例](examples/vanilla-extension)
 
 ## 快速开始
 
 ```bash
-pnpm dlx @vite-react-chrome-extension/template create my-extension --eslint --prettier
+pnpm dlx @vite-react-chrome-extension/template create my-extension
 cd my-extension
 pnpm install
 pnpm run dev
 ```
 
-开发时等待首次构建完成，在 `chrome://extensions` 开启开发者模式并加载 `dist`。修改页面、background 或 content script 后，扩展会根据变更范围刷新页面或重载扩展。生产构建使用：
+按提示选择样式和工具。首次构建后，在 `chrome://extensions` 开启开发者模式，点「加载已解压的扩展程序」，选择 `my-extension/dist`。把 `modules/popup/index.tsx` 里的 `Vite + React + Chrome` 改成项目名，保存后重新打开弹窗。
+
+<img src="site/public/popup-zh.png" alt="修改后的 my-extension 弹窗，显示扩展已就绪和阅读扩展文档按钮" width="360">
+
+发布前停止开发服务器，重新构建并检查产物。
 
 ```bash
 pnpm run build
+pnpm exec chrome-extension-doctor --dist dist --json
 ```
 
-## 尚未发布时的本地使用
+如果 pnpm 项目在 `vite.config.ts` 报 `chunk` 或 `asset` 隐式 `any`，尝试 `pnpm exec tsc --noEmit --preserveSymlinks false`。若通过，将 `tsconfig.json` 的 `compilerOptions.preserveSymlinks` 改为 `false` 再构建。
 
-构建 workspace 并打包两个包：
+## 只在用户点击时注入脚本
 
-```bash
-pnpm install
-pnpm run build
-pnpm --filter @vite-react-chrome-extension/template pack --out .cache/template.tgz
-pnpm --filter @vite-react-chrome-extension/plugin pack --out .cache/plugin.tgz
+比如做一个阅读模式，用户点击工具栏图标后才执行 `reader.ts`。在 worker 里直接写源码路径即可。
+
+```ts
+// src/background.ts
+chrome.action.onClicked.addListener(async ({ id: tabId }) => {
+  if (tabId == null) return
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    files: ['./reader.ts'],
+  })
+})
 ```
 
-在仓库外的空目录中使用打包后的 CLI 创建项目，然后安装本地插件 tarball：
+插件从这次调用找到 `src/reader.ts`，生成 `dist/scripts/reader.js`，再把 worker 中的路径改为 `scripts/reader.js`。无需特殊导入后缀，也不用把同一个文件再写进 Vite 入口表。
 
-```bash
-pnpm dlx <repo>/.cache/template.tgz create my-extension --eslint --prettier
-cd my-extension
-pnpm add -D --save-exact <repo>/.cache/plugin.tgz
-pnpm run build
-```
+| 接下来要做什么 | 怎么做 |
+| --- | --- |
+| 让图标触发注入 | 在 `manifest` 中声明 `activeTab` 和 `action`，移除默认弹窗。见[完整阅读模式示例](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/guide/#install) |
+| 只在指定网站运行 | 用 `registerContentScripts` 注册，手动声明主机权限。路径由运行时决定时，用 `contentScripts.dynamic` 显式声明候选文件 |
+| 查出谁用了 `scripting` 权限 | 在 Doctor 的 `permissions.inferred` 中查看源文件和 API 名称 |
+| 改网页里的浮窗并保留草稿 | 为静态内容脚本开启 HMR，配合 `defineContentScript` 管理清理和数据保留。动态入口改动会重载扩展 |
 
-`<repo>` 是本仓库的绝对路径。打包产物只用于本地验证；不要把机器相关路径提交到模板或发布配置。
+脚手架生成 React + TypeScript 项目。构建插件可单独安装，支持 Vite 5、6、7，目标是 Chrome Manifest V3。目前没有 Firefox 构建目标，扩展页面刷新时会重置页面状态。
 
 ## 创建模板
 
@@ -113,24 +82,30 @@ ESLint、Prettier、Tailwind CSS 和样式预处理器可以独立选择。CLI �
 
 ## 接入现有 Vite 项目
 
+保留项目现有的框架插件即可。下例只需 worker，关闭了内置 Tailwind 集成。
+
+```bash
+pnpm add -D @vite-react-chrome-extension/plugin @types/chrome
+```
+
 ```ts
 import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
 import chromeExtension, { defineBackground, defineManifest } from '@vite-react-chrome-extension/plugin'
 
 const manifest = defineManifest(({ mode }) => ({
   name: `My Extension (${mode})`,
   version: '1.0.0',
-  permissions: ['storage'],
+  action: { default_title: 'Reader' },
+  permissions: ['activeTab'],
 }))
 
 export default defineConfig({
   base: './',
   plugins: [
-    react(),
     chromeExtension({
       manifest,
       background: defineBackground('src/background.ts'),
+      tailwind: false,
     }),
   ],
 })
@@ -276,6 +251,36 @@ chromeExtension({ contentScripts: { dynamic: ['modules/scripts/highlight.ts'] } 
 ```
 
 两种方式产出的文件都会进入 `web_accessible_resources`（默认分组匹配 `http://*/*` 与 `https://*/*`），并记录在 `chrome-extension-dynamic-scripts.json`。动态脚本不写入 `manifest.content_scripts`；匹配规则、host 权限和注册时机由用户代码决定，扩展 reload 或更新后需要重新注册。动态入口变化在 `vite dev` 下触发完整扩展 reload，不参与原地 HMR。详见 [动态 content script 构建](docs/features/case-19-dynamic-content-scripts.md)。
+
+## 贡献者本地验证
+
+构建 workspace 并打包两个包：
+
+```bash
+pnpm install
+pnpm run build
+pnpm --filter @vite-react-chrome-extension/template pack --out .cache/template.tgz
+pnpm --filter @vite-react-chrome-extension/plugin pack --out .cache/plugin.tgz
+```
+
+在仓库外的空目录中使用打包后的 CLI 创建项目，然后安装本地插件 tarball：
+
+```bash
+pnpm dlx <repo>/.cache/template.tgz create my-extension --eslint --prettier
+cd my-extension
+pnpm add -D --save-exact <repo>/.cache/plugin.tgz
+pnpm run build
+```
+
+`<repo>` 是本仓库的绝对路径。打包产物只用于本地验证；不要把机器相关路径提交到模板或发布配置。
+
+## 文档站点
+
+```bash
+pnpm run dev:site
+pnpm run check:site
+pnpm run build:site
+```
 
 ## 构建与验证
 

@@ -1,21 +1,7 @@
+import { createCommand } from './home'
 import type { DocsContent, Lang } from './types'
 
-const existingProject = `import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
-import chromeExtension, { defineBackground } from '@vite-react-chrome-extension/plugin'
-
-export default defineConfig({
-  base: './',
-  plugins: [
-    react(),
-    chromeExtension({
-      manifest: { name: 'My Extension', version: '1.0.0' },
-      background: defineBackground('src/background.ts'),
-    }),
-  ],
-})`
-
-const projectTree = `my-extension
+const projectTree = `my-extension/
 ├─ modules/
 │  ├─ popup/        index.html · index.tsx · popup.css
 │  ├─ options/      index.html · index.tsx · options.css
@@ -27,623 +13,256 @@ const projectTree = `my-extension
 ├─ pnpm-workspace.yaml
 └─ package.json`
 
-const templateConfig = `export default defineConfig({
+const readerConfig = `import { defineConfig } from 'vite'
+import chromeExtension, { defineBackground } from '@vite-react-chrome-extension/plugin'
+
+export default defineConfig({
   base: './',
-  build: {
-    rollupOptions: {
-      input: { background: 'modules/background/background.ts' },
-      output: {
-        entryFileNames: chunk =>
-          chunk.name === 'background' ? 'background.js' : 'assets/[name]-[hash].js',
-        assetFileNames: asset => {
-          if (!asset.name?.endsWith('.css')) return 'assets/[name]-[hash][extname]'
-          // 页面样式表按模块命名，避免互相覆盖
-          const moduleName = asset.originalFileName?.match(/(?:^|\\/)modules\\/([^/]+)\\//)?.[1]
-          return moduleName ? \`assets/css/\${moduleName}[extname]\` : 'assets/css/[name][extname]'
-        },
-      },
-    },
-  },
   plugins: [
-    react(),
     chromeExtension({
       manifest: {
-        name: '__MSG_extName__',
-        description: '__MSG_extDescription__',
-        default_locale: 'en',
-        permissions: ['tabs', 'sidePanel'],
+        name: 'Reader',
+        version: '1.0.0',
+        action: { default_title: 'Reader' },
+        permissions: ['activeTab'],
       },
-      background: 'background.js',
+      pages: false,
+      background: defineBackground('src/background.ts'),
+      tailwind: false,
     }),
   ],
 })`
 
-const hmrConfig = `chromeExtension({
-  contentScripts: { hmr: true },
-})`
-
-const lifecycleShort = `import { defineContentScript } from '@vite-react-chrome-extension/plugin/client'
-
-void defineContentScript('my-content', ({ data, signal, onDispose }) => {
-  const root = document.createElement('div')
-  document.body.append(root)
-
-  const timer = setInterval(() => console.log('tick'), 1000)
-  window.addEventListener('resize', () => console.log('resize'), { signal })
-
-  onDispose(previous => {
-    previous.draft = 'saved'
-    clearInterval(timer)
-    root.remove()
+const worker = `chrome.action.onClicked.addListener(async ({ id: tabId }) => {
+  if (tabId == null) return
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    files: ['./reader.ts'],
   })
 })`
 
-const dynamicShort = `// 自动识别：chrome.scripting 调用里的静态路径
-chrome.scripting.executeScript({ target: { tabId }, files: ['../scripts/reader.ts'] })
+const reader = `const width: string = '70ch'
+document.body.style.maxWidth = width
+document.body.style.marginInline = 'auto'`
 
-// 无法识别：运行时才知道的值
-const name = ` + '`scripts/${Date.now()}.js`' + `
-chrome.scripting.executeScript({ target: { tabId }, files: [name] })`
-
-const dynamicFallback = `chromeExtension({
-  // 显式声明无法静态识别的入口
-  contentScripts: { dynamic: { reader: 'modules/scripts/reader.ts' } },
+const register = `chrome.runtime.onInstalled.addListener(async () => {
+  const rules = await chrome.scripting.getRegisteredContentScripts()
+  if (rules.some(rule => rule.id === 'reader')) return
+  await chrome.scripting.registerContentScripts([{
+    id: 'reader',
+    matches: ['https://example.com/*'],
+    js: ['./reader.ts'],
+  }])
 })`
 
-export const guide: Record<Lang, DocsContent> = {
-  zh: {
-    meta: {
-      title: '使用指南 — Vite React Chrome Extension',
-      description: '安装、CLI 参数、项目结构、插件配置项、开发工作流和常见问题。',
-    },
-    eyebrow: 'GUIDE',
-    title: '使用指南',
-    intro: '从创建项目到在 Chrome 里跑起来：安装方式、目录约定、配置项和开发时会发生什么。',
-    sections: [
-      {
-        id: 'quick-start',
-        code: '01',
-        title: '快速开始',
-        summary: '从空目录到可以在 Chrome 中加载的扩展。',
-        blocks: [
-          {
-            kind: 'commands',
-            label: '创建并运行',
-            lines: [
-              'pnpm dlx @vite-react-chrome-extension/template create my-extension --eslint --prettier',
-              'cd my-extension',
-              'pnpm install',
-              'pnpm run dev',
-            ],
-          },
-          {
-            kind: 'list',
-            items: [
-              '等第一次构建完成，在 `chrome://extensions` 打开开发者模式，加载 `dist`。',
-              '改页面、background 或 content script，扩展会按改动范围刷新页面或重载。',
-              '生产构建用 `pnpm run build`。',
-            ],
-          },
-        ],
-        limits: ['在浏览器里直接打开 HTML 只能看渲染效果，验证不了扩展上下文、权限、Service Worker 或 CSP。'],
-      },
-      {
-        id: 'install',
-        code: '02',
-        title: '安装与接入',
-        summary: '生成新项目，或者把插件接进已有的 Vite 项目。',
-        blocks: [
-          { kind: 'text', text: '生成新项目：' },
-          { kind: 'commands', lines: ['pnpm dlx @vite-react-chrome-extension/template create my-extension --eslint --prettier'] },
-          { kind: 'text', text: '接进已有的 Vite 项目：' },
-          { kind: 'code', filename: 'vite.config.ts', code: existingProject },
-          { kind: 'text', text: '插件尚未发布时，可以本地打包验证：' },
-          {
-            kind: 'commands',
-            label: '仓库根目录',
-            lines: [
-              'pnpm install',
-              'pnpm run build',
-              'pnpm --filter @vite-react-chrome-extension/template pack --out .cache/template.tgz',
-              'pnpm --filter @vite-react-chrome-extension/plugin pack --out .cache/plugin.tgz',
-            ],
-          },
-          {
-            kind: 'commands',
-            label: '仓库外的空目录',
-            lines: [
-              'pnpm dlx <repo>/.cache/template.tgz create my-extension --eslint --prettier',
-              'cd my-extension',
-              'pnpm add -D --save-exact <repo>/.cache/plugin.tgz',
-              'pnpm run build',
-            ],
-          },
-          {
-            kind: 'text',
-            text: '`<repo>` 是仓库的绝对路径。打包产物只用于本地验证，不要把机器相关路径提交到项目里。',
-          },
-        ],
-      },
-      {
-        id: 'cli',
-        code: '03',
-        title: 'CLI 参数',
-        summary: '可选工具和样式可以独立选择。',
-        blocks: [
-          {
-            kind: 'table',
-            head: ['参数', '作用'],
-            monoCols: [0],
-            rows: [
-              ['--eslint | --no-eslint', 'ESLint 配置与脚本'],
-              ['--prettier | --no-prettier', 'Prettier 配置与脚本'],
-              ['--tailwind | --no-tailwind', 'Tailwind CSS 4 或普通样式表'],
-              ['--css | --less | --sass', '样式预处理器'],
-            ],
-          },
-          {
-            kind: 'list',
-            items: [
-              '不带参数时 CLI 会逐项询问。',
-              '目标目录非空、名称非法、参数未知或互相冲突时会直接失败，不会留下半成品。',
-            ],
-          },
-        ],
-        limits: ['在脚本里跑请把每个选择都写成参数。'],
-      },
-      {
-        id: 'project-structure',
-        code: '04',
-        title: '项目结构',
-        summary: '生成项目的目录约定；不需要的入口删掉对应模块目录即可。',
-        blocks: [
-          { kind: 'code', filename: 'tree', code: projectTree },
-          { kind: 'code', filename: 'vite.config.ts', code: templateConfig },
-          {
-            kind: 'list',
-            items: [
-              '`modules/*/index.html` 由插件自动发现并写进 Manifest。',
-              '`public/_locales` 提供中英文文案，Chrome 在运行时解析 `__MSG_*__` 占位符。',
-              '`pnpm-workspace.yaml` 预先允许 esbuild 的安装脚本，`pnpm install` 不需要手动批准。',
-              '样式表按模块命名，多个页面不会互相覆盖。',
-            ],
-          },
-        ],
-        limits: ['样式选择对四个页面模块统一生效，不能逐模块分别指定。'],
-      },
-      {
-        id: 'plugin-api',
-        code: '05',
-        title: '插件配置项',
-        summary: '`chromeExtension()` 的公开配置。',
-        blocks: [
-          {
-            kind: 'table',
-            head: ['选项', '说明'],
-            monoCols: [0],
-            rows: [
-              ['manifest', '最后一层 Manifest 覆盖，支持对象、Promise 和 `(mode) => manifest`'],
-              ['background', '字符串表示固定输出路径；`defineBackground()` 纳入源码'],
-              ['contentScripts', '数组替换 `content_scripts`；`{ standalone, hmr, dynamic }` 控制构建行为'],
-              ['pages / pageRoot', '页面入口发现与约定目录；`pages: false` 关闭'],
-              ['popup', '显式指定 popup 入口'],
-              ['autoPermissions', '默认开启权限推导；`false` 完全关闭'],
-              ['tailwind', '默认开启 Tailwind CSS 4；`false` 关闭'],
-              ['assetFileNames', '覆盖资源命名规则'],
-              ['outDir', '扩展产物目录'],
-              ['liveReload', '默认开启，仅 `vite dev` 生效'],
-            ],
-          },
-          {
-            kind: 'list',
-            items: ['`defineDynamicResource()` 声明包含 `<dynamic_resource>` 的资源分组。'],
-          },
-        ],
-        limits: ['host permissions 始终需要手动声明。'],
-      },
-      {
-        id: 'workflow',
-        code: '06',
-        title: '开发时会发生什么',
-        summary: '改了什么，扩展就怎么更新。',
-        blocks: [
-          {
-            kind: 'table',
-            head: ['改动', '更新方式'],
-            rows: [
-              ['页面及其独占依赖', '扩展页面刷新，worker 继续运行'],
-              ['background / content script / Manifest / 共享依赖', '重载扩展，关闭已有扩展页面'],
-              ['构建失败', '不推送更新，保留上一份成功产物'],
-              ['运行时注入脚本的入口', '重载扩展，需要重新注册'],
-              ['content script（开启原地更新）', '匹配页面里的脚本和样式直接替换'],
-              ['React 组件（开启原地更新）', 'Fast Refresh，保留 hooks state'],
-            ],
-          },
-          {
-            kind: 'list',
-            items: ['开发服务器在相同地址重启后会自动重连；端口或协议变了需要重新加载开发扩展。'],
-          },
-        ],
-        limits: ['整扩展重载不会保留页面状态，重新打开扩展页面即可。'],
-      },
-      {
-        id: 'content-hmr',
-        code: '07',
-        title: '启用 content script 原地更新',
-        summary: '需要两个条件：配置开关和生命周期注册。',
-        blocks: [
-          { kind: 'code', filename: 'vite.config.ts', code: hmrConfig },
-          { kind: 'code', filename: 'src/content.ts', code: lifecycleShort },
-          {
-            kind: 'list',
-            items: [
-              '给每个逻辑脚本一个稳定的 ID。',
-              '`data` 用来显式保留输入，`signal` 用来移除监听器，`onDispose` 用来释放 DOM 和定时器。',
-              '脚本里用了 React 时自动启用 Fast Refresh；完整语义见能力页的 [content script 原地更新](/features/#content-hmr)。',
-            ],
-          },
-        ],
-        limits: ['没有注册生命周期的脚本会回退到整扩展重载。'],
-      },
-      {
-        id: 'dynamic-scripts',
-        code: '08',
-        title: '运行时注入脚本',
-        summary: '两种声明方式：自动识别原生调用，或者显式声明入口。',
-        blocks: [
-          { kind: 'code', filename: 'modules/background/background.ts', code: dynamicShort },
-          { kind: 'code', filename: 'vite.config.ts', code: dynamicFallback },
-          {
-            kind: 'list',
-            items: [
-              '自动识别覆盖 `executeScript`、`insertCSS` 和 `registerContentScripts` 里的静态路径。',
-              '显式声明的入口会记录在 `chrome-extension-dynamic-scripts.json`，用 `chrome.runtime.getURL` 组装路径。',
-            ],
-          },
-        ],
-        limits: ['扩展重载或更新后需要重新注册；改动这类入口会触发整扩展重载。'],
-      },
-      {
-        id: 'permissions',
-        code: '09',
-        title: '权限：自动与手动',
-        summary: '哪些权限插件会补，哪些必须自己写。',
-        blocks: [
-          {
-            kind: 'list',
-            items: [
-              '自动：`chrome.*` / `browser.*` 成员访问对应的权限，与手写权限合并去重。',
-              '手动：host permissions、`activeTab`、原生消息和依赖上下文的权限。',
-              '来源：产物里的 `chrome-extension-diagnostics.json` 记录每个权限是手写还是推导。',
-            ],
-          },
-        ],
-        limits: ['`autoPermissions: false` 完全关闭自动补齐。'],
-      },
-      {
-        id: 'verify',
-        code: '10',
-        title: '检查产物',
-        summary: '交付前值得跑一遍的两条命令。',
-        blocks: [
-          {
-            kind: 'commands',
-            label: '静态检查与体检',
-            lines: [
-              'pnpm run verify:extension -- --dist dist',
-              'pnpm exec chrome-extension-doctor --dist dist --json',
-            ],
-          },
-          {
-            kind: 'list',
-            items: [
-              '`verify:extension` 检查 Manifest、本地引用和图标格式。',
-              'Doctor 除了静态检查，还能用 `--dev-url` 看开发服务，用 `--cdp` 连到正在运行的 Chrome。',
-              '最后在 `chrome://extensions` 里加载 `dist`，打开 popup 和 Service Worker 面板确认没有报错。',
-            ],
-          },
-        ],
-        limits: ['浏览器里直接打开 HTML 不等于扩展运行时验证。'],
-      },
-      {
-        id: 'faq',
-        code: '11',
-        title: '常见现象',
-        summary: '遇到这些问题时的排查方向。',
-        blocks: [
-          {
-            kind: 'table',
-            head: ['现象', '原因与处理'],
-            rows: [
-              ['SVG 图标不显示', 'Chrome 只加载栅格 manifest 图标；改用 public/ 下的 PNG'],
-              ['改了 content script 页面没变化', '默认需要刷新宿主页面；开启原地更新后可以直接替换'],
-              ['扩展页面被关掉', 'worker、Manifest 或共享依赖改动会重载整个扩展，重新打开即可'],
-              ['侧栏打不开', '需要 sidePanel 权限；sidePanel.open() 必须在用户手势里调用'],
-              ['构建报错缺少 Tailwind 依赖', '安装 @tailwindcss/postcss，或者设置 tailwind: false'],
-              ['文案显示成 __MSG_extName__', '占位符由 Chrome 在运行时解析，用 chrome.i18n.getMessage 读取，或看 chrome://extensions 里的名称'],
-            ],
-          },
-        ],
-      },
-    ],
+const explicit = `chromeExtension({
+  contentScripts: { dynamic: { reader: 'src/reader.ts' } },
+  tailwind: false,
+})`
+
+const fromMap = `async function inject(tabId: number, id: string) {
+  const url = chrome.runtime.getURL('chrome-extension-dynamic-scripts.json')
+  const { scripts } = await (await fetch(url)).json()
+  const files = scripts[id]?.js
+  if (files) await chrome.scripting.executeScript({ target: { tabId }, files })
+}`
+
+const hmrConfig = `chromeExtension({
+  manifest: {
+    name: 'Page notes',
+    version: '1.0.0',
+    content_scripts: [{
+      matches: ['https://example.com/*'],
+      js: ['src/notes.ts'],
+    }],
   },
-  en: {
+  contentScripts: { hmr: true },
+  tailwind: false,
+})`
+
+const notes = `import { defineContentScript } from '@vite-react-chrome-extension/plugin/client'
+
+void defineContentScript('notes', ({ data, onDispose }) => {
+  const input = document.createElement('input')
+  input.placeholder = 'Add a note'
+  input.value = typeof data.draft === 'string' ? data.draft : ''
+  document.body.prepend(input)
+  onDispose(previous => {
+    previous.draft = input.value
+    input.remove()
+  })
+})`
+
+const doctor = 'pnpm exec chrome-extension-doctor --dist dist --json'
+
+function buildGuide(lang: Lang): DocsContent {
+  const t = (zh: string, en: string) => lang === 'zh' ? zh : en
+  return {
     meta: {
-      title: 'Guide — Vite React Chrome Extension',
-      description: 'Installation, CLI flags, project structure, plugin options, the development workflow and common questions.',
+      title: t('创建 Chrome 扩展或接入 Vite | Vite React Chrome Extension', 'Start a Chrome extension or add the plugin to Vite | Vite React Chrome Extension'),
+      description: t('创建 React 扩展，或用已有的 Vite 项目实现点击图标开启阅读模式。检查构建路径、权限和开发更新。', 'Create a React extension or build a reader mode in an existing Vite project. Check script paths, permissions and reload behavior.'),
     },
-    eyebrow: 'GUIDE',
-    title: 'Guide',
-    intro: 'From creating a project to running it in Chrome: installation, directory conventions, options and what happens while you develop.',
+    eyebrow: 'Chrome MV3',
+    title: t('使用指南', 'Getting started'),
+    intro: t('新项目从第一节开始。已有 Vite 项目可以直接看第二节，用三个文件做一个点击图标才生效的阅读模式。', 'Start with the React template below, or skip to the second section to build a click-to-read extension in an existing Vite project.'),
     sections: [
       {
-        id: 'quick-start',
-        code: '01',
-        title: 'Quick start',
-        summary: 'From an empty directory to an extension Chrome can load.',
+        id: 'quick-start', code: '01', title: t('新建 React 扩展', 'Start with React'),
+        summary: t('选择一个新的目录名。跟着提示选择工具和样式，脚手架会创建 React + TypeScript 项目。', 'Choose a new directory name. The CLI asks about tools and styles, then creates a React and TypeScript project.'),
         blocks: [
-          {
-            kind: 'commands',
-            label: 'Create and run',
-            lines: [
-              'pnpm dlx @vite-react-chrome-extension/template create my-extension --eslint --prettier',
-              'cd my-extension',
-              'pnpm install',
-              'pnpm run dev',
-            ],
-          },
-          {
-            kind: 'list',
-            items: [
-              'Wait for the first build, enable Developer mode in `chrome://extensions` and load `dist`.',
-              'Edit a page, the background worker or a content script and the extension refreshes pages or reloads according to the change.',
-              'Use `pnpm run build` for production output.',
-            ],
-          },
+          { kind: 'commands', lines: [createCommand, 'cd my-extension', 'pnpm install', 'pnpm run dev'] },
+          { kind: 'list', items: [
+            t('等终端显示首次构建完成，打开 `chrome://extensions`，开启开发者模式。', 'Wait for the first build, open `chrome://extensions` and switch on Developer mode.'),
+            t('点「加载已解压的扩展程序」，选择 `my-extension/dist`。从扩展菜单打开刚创建的弹窗。', 'Click Load unpacked and select `my-extension/dist`. Open the popup from the extensions menu.'),
+            t('把 `modules/popup/index.tsx` 里的 `Vite + React + Chrome` 改成项目名并保存。重新打开弹窗，确认新文字已经出现。', 'Replace `Vite + React + Chrome` in `modules/popup/index.tsx` with your project name and save. Reopen the popup to see the change.'),
+          ] },
+          { kind: 'image', src: `/popup-${lang}.png`, alt: t('把顶部文字改成 my-extension 后的 Chrome 扩展弹窗', 'The Chrome extension popup after changing the label to my-extension') },
+          { kind: 'note', text: t('脚手架需要 Node.js 18+。同时满足所选 Vite 和包管理器的版本要求。插件支持 Vite 5、6、7。', 'The CLI requires Node.js 18+. Also meet the Node requirements of your Vite version and package manager. The plugin supports Vite 5, 6 and 7.') },
         ],
-        limits: ['Opening the HTML in a browser only shows rendering; it cannot validate extension contexts, permissions, the service worker or CSP.'],
       },
       {
-        id: 'install',
-        code: '02',
-        title: 'Install and integrate',
-        summary: 'Generate a new project, or add the plugin to an existing Vite project.',
+        id: 'install', code: '02', title: t('接入已有 Vite 项目', 'Add to a Vite project'),
+        summary: t('做一个阅读模式扩展。用户点击工具栏图标后，扩展把当前网页的正文宽度限制为 `70ch`。这个例子只用原生 DOM。', 'Build a reader mode that limits the body of the current page to `70ch` when you click the toolbar icon. The example uses plain DOM APIs.'),
         blocks: [
-          { kind: 'text', text: 'Generate a new project:' },
-          { kind: 'commands', lines: ['pnpm dlx @vite-react-chrome-extension/template create my-extension --eslint --prettier'] },
-          { kind: 'text', text: 'Add it to an existing Vite project:' },
-          { kind: 'code', filename: 'vite.config.ts', code: existingProject },
-          { kind: 'text', text: 'Before the plugin is published, verify it locally from packed tarballs:' },
-          {
-            kind: 'commands',
-            label: 'In the repository root',
-            lines: [
-              'pnpm install',
-              'pnpm run build',
-              'pnpm --filter @vite-react-chrome-extension/template pack --out .cache/template.tgz',
-              'pnpm --filter @vite-react-chrome-extension/plugin pack --out .cache/plugin.tgz',
-            ],
-          },
-          {
-            kind: 'commands',
-            label: 'In another empty directory',
-            lines: [
-              'pnpm dlx <repo>/.cache/template.tgz create my-extension --eslint --prettier',
-              'cd my-extension',
-              'pnpm add -D --save-exact <repo>/.cache/plugin.tgz',
-              'pnpm run build',
-            ],
-          },
-          {
-            kind: 'text',
-            text: '`<repo>` is the absolute path to this repository. Packed tarballs are for local verification only; never commit machine-specific paths into a project.',
-          },
+          { kind: 'commands', lines: ['pnpm add -D @vite-react-chrome-extension/plugin @types/chrome'] },
+          { kind: 'text', text: t('把 `chromeExtension()` 加到现有插件列表，保留项目已有的框架插件。下面是最小配置。若 `tsconfig.json` 已限制 `compilerOptions.types`，把 `chrome` 加进去。', 'Add `chromeExtension()` alongside your existing framework plugins. Here is the minimal config. If you restrict `compilerOptions.types` in `tsconfig.json`, include `chrome`.') },
+          { kind: 'code', filename: 'vite.config.ts', code: readerConfig },
+          { kind: 'text', text: t('这里用 `pages: false` 关闭页面自动发现。工具栏图标如果绑定了 popup，Chrome 会打开弹窗，worker 就收不到这次 `onClicked`。', 'Use `pages: false` to disable page discovery for this example. A toolbar action with a popup would open it and skip `onClicked`.') },
+          { kind: 'code', filename: 'src/background.ts', code: worker },
+          { kind: 'code', filename: 'src/reader.ts', code: reader },
+          { kind: 'commands', lines: ['pnpm exec vite build', doctor] },
+          { kind: 'list', items: [
+            t('查看 `dist/background.js`。调用里的 `./reader.ts` 已改成 `scripts/reader.js`，同名产物位于 `dist/scripts/`。', 'Inspect `dist/background.js`. The call now points to `scripts/reader.js`, which you can find in `dist/scripts/`.'),
+            t('在 `chrome://extensions` 加载 `dist`，打开普通 HTTPS 文章页，点击 Reader 图标。在开发者工具里检查 `document.body.style.maxWidth`，预期为 `70ch`。刷新网页可恢复原样。', 'Load `dist` at `chrome://extensions`. On an ordinary HTTPS article, click Reader. Check `document.body.style.maxWidth` in DevTools for `70ch`. Reload the page to undo the change.'),
+            t('继续开发时运行 `pnpm exec vite`，首次切换到开发产物后在扩展管理页重新加载一次。', 'For development, run `pnpm exec vite` and reload the extension once when switching to the development build.'),
+          ] },
+        ],
+      },
+      {
+        id: 'dynamic-scripts', code: '03', title: t('点击注入与按站注册', 'Inject or register'),
+        summary: t('上一节只改当前标签页。如果用户想在某个网站始终使用阅读模式，可以复用 `reader.ts`，把 worker 改为注册脚本。', 'The click handler affects the current tab once. To run reader mode on future visits to one site, reuse `reader.ts` and register it from the worker.'),
+        blocks: [
+          { kind: 'text', text: t('在 `manifest` 中声明 `host_permissions: ["https://example.com/*"]`。下面的版本不依赖点击授权，可移除只为点击示例添加的 `activeTab`。', 'Declare `host_permissions: ["https://example.com/*"]` in `manifest`. You can remove `activeTab` if you only needed it for the click handler.') },
+          { kind: 'code', filename: 'src/background.ts', code: register },
+          { kind: 'text', text: t('重新构建并加载扩展，再访问匹配的网站。`matches` 决定在哪些页面运行，`host_permissions` 决定允许访问哪些网站。重载或更新扩展后检查注册状态，按需重新注册。', 'Rebuild and load the extension, then visit a matching page. `matches` selects the pages to run on. `host_permissions` grants site access. Check registrations after extension reloads and updates and restore any missing ones.') },
+          { kind: 'text', text: t('这两种写法都能直接引用源码，无需 `?script` 导入。运行时才选定脚本时，把候选文件列在 `contentScripts.dynamic`，再按 ID 从产物映射中取路径。', 'Both calls accept source paths without a `?script` import. If the script is chosen at runtime, list candidates in `contentScripts.dynamic` and look up the emitted paths by ID.') },
+          { kind: 'code', filename: 'vite.config.ts', code: explicit },
+          { kind: 'code', filename: 'src/background.ts', code: fromMap },
         ],
         limits: [
-          'Keep your existing Vite plugins and inputs when integrating, and add `@types/chrome` to `compilerOptions.types`.',
+          t('动态入口改动会重载扩展。需要在页面里边改边看时，先看[静态内容脚本热更新](#content-hmr)。', 'Changing a dynamic entry reloads the extension. For in-place edits see [static content script HMR](#content-hmr).'),
+          t('默认的 `web_accessible_resources` 分组允许 HTTP 和 HTTPS 页面访问动态脚本资源。发布前请检查实际暴露的文件和匹配范围。', 'The default `web_accessible_resources` group exposes dynamic script resources to HTTP and HTTPS pages. Review the files and match patterns before release.'),
         ],
       },
       {
-        id: 'cli',
-        code: '03',
-        title: 'CLI flags',
-        summary: 'Optional tooling and styles are independent choices.',
+        id: 'permissions', code: '04', title: t('权限从哪里来', 'Trace permissions'),
+        summary: t('回到点击版 Reader。配置里只写了 `activeTab`，为什么打包后还有 `scripting`？', 'The click version of Reader only declares `activeTab`. Where did `scripting` come from?'),
         blocks: [
-          {
-            kind: 'table',
-            head: ['Flag', 'Effect'],
-            monoCols: [0],
-            rows: [
-              ['--eslint | --no-eslint', 'ESLint config and scripts'],
-              ['--prettier | --no-prettier', 'Prettier config and scripts'],
-              ['--tailwind | --no-tailwind', 'Tailwind CSS 4 or a plain stylesheet'],
-              ['--css | --less | --sass', 'Stylesheet preprocessor'],
-            ],
-          },
-          {
-            kind: 'list',
-            items: [
-              'Without flags the CLI asks for each choice.',
-              'A non-empty target, an invalid name, an unknown option or conflicting choices fail immediately and leave no partial output.',
-            ],
-          },
+          { kind: 'commands', lines: [doctor] },
+          { kind: 'code', filename: 'Doctor · permissions.inferred', code: `[
+  {
+    "permission": "scripting",
+    "sources": [
+      { "file": "src/background.ts", "api": "chrome.scripting.executeScript" }
+    ]
+  }
+]` },
+          { kind: 'text', text: t('上面摘自报告的 `permissions.inferred`。插件从参与构建的模块里识别 API 调用。`permissions.explicit` 列出手写权限，`permissions.actual` 显示最终结果。', 'This is the `permissions.inferred` section of the report. The plugin reads API references in modules included in the build. Compare `permissions.explicit` with the final `permissions.actual`.') },
+          { kind: 'note', text: t('`activeTab`、主机权限和 `nativeMessaging` 需要手动声明。要逐项审核后自己维护，请设 `autoPermissions: false` 并把 `scripting` 加回权限列表。', 'Declare `activeTab`, host permissions and `nativeMessaging` yourself. For manual review, set `autoPermissions: false` and add `scripting` to the permission list yourself.') },
         ],
-        limits: ['Pass every choice as a flag when you run the CLI from a script.'],
       },
       {
-        id: 'project-structure',
-        code: '04',
-        title: 'Project structure',
-        summary: 'Directory conventions of a generated project; delete a module directory when you do not need that entry.',
+        id: 'cli', code: '05', title: t('脚手架参数', 'CLI flags'),
+        summary: t('需要在脚本中创建项目时，把四项选择全部写明就能跳过提问。', 'Specify all four choices to create a project without interactive prompts.'),
         blocks: [
-          { kind: 'code', filename: 'tree', code: projectTree },
-          { kind: 'code', filename: 'vite.config.ts', code: templateConfig },
-          {
-            kind: 'list',
-            items: [
-              '`modules/*/index.html` is discovered automatically and written into the Manifest.',
-              '`public/_locales` provides Chinese and English copy, and Chrome resolves `__MSG_*__` placeholders at runtime.',
-              '`pnpm-workspace.yaml` allows esbuild\'s install script, so `pnpm install` works without manual build approval.',
-              'Stylesheets are named after their module, so pages never overwrite each other.',
-            ],
-          },
+          { kind: 'commands', lines: [`${createCommand} --eslint --prettier --no-tailwind --css`] },
+          { kind: 'table', head: [t('参数', 'Flags'), t('作用', 'Effect')], monoCols: [0], rows: [
+            ['--eslint | --no-eslint', t('ESLint 配置与脚本', 'ESLint configuration and scripts')],
+            ['--prettier | --no-prettier', t('Prettier 配置与脚本', 'Prettier configuration and scripts')],
+            ['--tailwind | --no-tailwind', t('启用或移除 Tailwind CSS 4', 'Include or omit Tailwind CSS 4')],
+            ['--css | --less | --sass', t('四个页面使用同一种样式格式', 'One stylesheet format for all four pages')],
+          ] },
         ],
-        limits: ['The stylesheet choice applies to all four page modules and cannot differ per module.'],
+        limits: [t('目录名使用小写 npm 包名。目标必须为空或尚不存在，参数冲突或创建取消时不会写入半成品。', 'Use a lowercase npm package name and a new or empty directory. Conflicting options and cancelled prompts leave no partial project.')],
       },
       {
-        id: 'plugin-api',
-        code: '05',
-        title: 'Plugin options',
-        summary: 'The public configuration of `chromeExtension()`.',
+        id: 'project-structure', code: '06', title: t('模板目录', 'Template layout'),
+        summary: t('以下是选择 CSS 后生成的项目。每个页面有自己的 HTML、React 入口和样式表。', 'With CSS selected, each extension page gets its own HTML, React entry and stylesheet.'),
         blocks: [
-          {
-            kind: 'table',
-            head: ['Option', 'Description'],
-            monoCols: [0],
-            rows: [
-              ['manifest', 'Final Manifest layer: object, Promise or `(mode) => manifest`'],
-              ['background', 'A string keeps a stable output path; `defineBackground()` adds the source'],
-              ['contentScripts', 'An array replaces `content_scripts`; `{ standalone, hmr, dynamic }` controls build behavior'],
-              ['pages / pageRoot', 'Page discovery and convention directory; `pages: false` turns it off'],
-              ['popup', 'Explicit popup entry'],
-              ['autoPermissions', 'Permission inference, on by default; `false` turns it off'],
-              ['tailwind', 'Tailwind CSS 4, on by default; `false` turns it off'],
-              ['assetFileNames', 'Overrides asset naming'],
-              ['outDir', 'Extension output directory'],
-              ['liveReload', 'On by default and only active for `vite dev`'],
-            ],
-          },
-          {
-            kind: 'list',
-            items: ['`defineDynamicResource()` declares a resource group containing `<dynamic_resource>`.'],
-          },
+          { kind: 'code', filename: 'my-extension', code: projectTree },
+          { kind: 'list', items: [
+            t('只做弹窗时，可以删除 `options`、`sidepanel` 和 `devtools` 目录。检查 `vite.config.ts`，一并移除不用的显式权限。', 'For a popup-only extension, delete `options`, `sidepanel` and `devtools`. Review explicit permissions in `vite.config.ts` and remove unused ones.'),
+            t('扩展名称和描述在 `public/_locales` 中修改。页面代码可用 `chrome.i18n.getMessage` 读取文案。', 'Edit the extension name and description under `public/_locales`. Use `chrome.i18n.getMessage` for page text.'),
+            t('模板已在 Rollup 输入中注册 worker，`background.js` 是输出名。自行创建项目时可用 `defineBackground()` 代替这段输入配置。', 'The template already includes the worker in Rollup inputs. `background.js` is its output name. In a custom setup, `defineBackground()` can handle the source entry for you.'),
+          ] },
         ],
-        limits: ['Host permissions are always declared manually.'],
       },
       {
-        id: 'workflow',
-        code: '06',
-        title: 'What happens while you develop',
-        summary: 'What you change decides how the extension updates.',
+        id: 'plugin-api', code: '07', title: t('插件选项', 'Plugin options'),
+        summary: t('把这些选项传给 `chromeExtension()`。输出目录由 Vite 的 `build.outDir` 控制，默认是 `dist`。', 'Pass these options to `chromeExtension()`. Set the output folder with Vite’s `build.outDir`, which defaults to `dist`.'),
         blocks: [
-          {
-            kind: 'table',
-            head: ['Change', 'Update'],
-            rows: [
-              ['A page and its exclusive dependencies', 'Extension pages refresh; the worker keeps running'],
-              ['Background / content script / Manifest / shared dependencies', 'The extension reloads and closes open extension pages'],
-              ['A failed build', 'Nothing is pushed; the last successful output is kept'],
-              ['A runtime-injected script entry', 'The extension reloads and registrations must be recreated'],
-              ['A content script (in-place updates on)', 'Scripts and styles in matching pages are replaced'],
-              ['A React component (in-place updates on)', 'Fast Refresh with hooks state preserved'],
-            ],
-          },
-          {
-            kind: 'list',
-            items: ['The client reconnects after the dev server restarts on the same address; a changed port or protocol needs a reload of the development extension.'],
-          },
+          { kind: 'table', head: [t('选项', 'Option'), t('用法', 'Usage')], monoCols: [0], rows: [
+            ['manifest', t('最终覆盖层，接受对象、Promise 或 `({ mode }) => manifest`', 'Final overrides via object, Promise or `({ mode }) => manifest`')],
+            ['background', t('用 `defineBackground()` 编译源码，字符串指向输出文件', 'Use `defineBackground()` for source or a string for a built file')],
+            ['contentScripts', t('数组声明静态脚本。对象可设置 `standalone`、`hmr` 和 `dynamic`，此时静态声明放在 `manifest.content_scripts`', 'Pass an array for static entries. With `standalone`, `hmr` or `dynamic` in an options object, declare static entries in `manifest.content_scripts`')],
+            ['pages / pageRoot', t('指定入口表或扫描根目录，`pages: false` 关闭发现', 'Provide an entry map or scan root. `pages: false` disables discovery')],
+            ['popup', t('指定弹窗页面入口', 'Specify the popup page')],
+            ['autoPermissions', t('默认开启 API 权限推导', 'Infer API permissions by default')],
+            ['tailwind', t('默认开启。已有 PostCSS 配置或不使用 Tailwind 时设为 `false`', 'Enabled by default. Use `false` for your own PostCSS setup or to skip Tailwind')],
+            ['assetFileNames', t('自定义 Rollup 资源文件名', 'Override Rollup asset naming')],
+            ['liveReload', t('默认开启开发构建和重载，设为 `false` 仅预览网页', 'Build and reload during development. Set to `false` for ordinary web preview')],
+          ] },
         ],
-        limits: ['A full reload does not preserve page state; reopen the extension pages.'],
       },
       {
-        id: 'content-hmr',
-        code: '07',
-        title: 'Enable in-place content updates',
-        summary: 'Two conditions: the configuration switch and lifecycle registration.',
+        id: 'workflow', code: '08', title: t('保存代码后', 'After a save'),
+        summary: t('开发时让 `vite` 保持运行。只有构建成功，插件才会替换输出并通知 Chrome。', 'Keep `vite` running. Only a successful build replaces the output and notifies Chrome.'),
+        blocks: [
+          { kind: 'table', head: [t('改动', 'Change'), t('结果', 'Result')], rows: [
+            [t('弹窗等页面及其独占依赖', 'An extension page or its private dependencies'), t('扩展页面刷新，worker 继续运行，页面状态会重置', 'Extension pages refresh and lose page state. The worker keeps running')],
+            [t('worker、Manifest、共享依赖或动态脚本', 'Worker, manifest, shared dependency or dynamic script'), t('重载整个扩展，重新打开已关闭的扩展页面', 'The extension reloads. Reopen any closed extension pages')],
+            [t('静态内容脚本', 'Static content script'), t('默认重载扩展，再刷新宿主网页。符合下节条件时可以原地更新', 'By default the extension reloads. Refresh the host page too, or opt into HMR below')],
+            [t('构建失败', 'Build failure'), t('保留上次成功的产物，不触发刷新', 'The last successful build stays loaded')],
+          ] },
+        ],
+        limits: [t('开发服务器在相同地址重启时会重连。端口或协议改变后，重新加载开发扩展。', 'The client reconnects after a restart at the same address. Reload the development extension if the port or protocol changes.')],
+      },
+      {
+        id: 'content-hmr', code: '09', title: t('保留网页里的草稿', 'Keep a draft with HMR'),
+        summary: t('这是一个独立的静态脚本示例。让 Chrome 在 example.com 注入输入框，再试着修改占位文字。', 'This separate example injects a text field on example.com with a static content script. Try changing the placeholder.'),
         blocks: [
           { kind: 'code', filename: 'vite.config.ts', code: hmrConfig },
-          { kind: 'code', filename: 'src/content.ts', code: lifecycleShort },
-          {
-            kind: 'list',
-            items: [
-              'Give each logical script a stable ID.',
-              '`data` preserves input explicitly, `signal` removes listeners and `onDispose` releases DOM and timers.',
-              'Fast Refresh turns on automatically when the script uses React; full semantics are on the features page: [in-place content updates](/en/features/#content-hmr).',
-            ],
-          },
+          { kind: 'code', filename: 'src/notes.ts', code: notes },
+          { kind: 'text', text: t('加载开发版扩展，访问 `https://example.com/`，输入一行字。修改 `placeholder` 并保存，再清空输入框查看新提示。旧输入框被移除，草稿通过 `data` 交给了下一次挂载。', 'Load the development build, visit `https://example.com/` and type a draft. Edit `placeholder` and save. Your draft survives. Clear it to see the new prompt. Disposal removes the old input and hands the draft to the next mount via `data`.') },
         ],
-        limits: ['Scripts without lifecycle registration fall back to a full extension reload.'],
+        limits: [t('稳定的 ID 和清理逻辑都需要自己提供。React 项目请看 [Fast Refresh 的条件](/features/#react-refresh)。', 'Provide a stable ID and clean up your side effects. For React, check the [Fast Refresh requirements](/en/features/#react-refresh).')],
       },
       {
-        id: 'dynamic-scripts',
-        code: '08',
-        title: 'Runtime-injected scripts',
-        summary: 'Two ways to declare them: automatic detection of native calls, or explicit entries.',
+        id: 'verify', code: '10', title: t('发布前检查', 'Before release'),
+        summary: t('停止开发服务器，再构建生产版本。下列命令适用于脚手架生成的项目。', 'Stop the dev server and create a production build. Run these commands in a generated project.'),
         blocks: [
-          { kind: 'code', filename: 'modules/background/background.ts', code: dynamicShort },
-          { kind: 'code', filename: 'vite.config.ts', code: dynamicFallback },
-          {
-            kind: 'list',
-            items: [
-              'Automatic detection covers static paths in `executeScript`, `insertCSS` and `registerContentScripts`.',
-              'Explicit entries are recorded in `chrome-extension-dynamic-scripts.json`; assemble paths with `chrome.runtime.getURL`.',
-            ],
-          },
+          { kind: 'commands', lines: ['pnpm run build', doctor] },
+          { kind: 'note', text: t('如果 pnpm 项目在 `vite.config.ts` 报 `chunk` 或 `asset` 隐式 `any`，运行 `pnpm exec tsc --noEmit --preserveSymlinks false`。若通过，在 `tsconfig.json` 中把 `compilerOptions.preserveSymlinks` 改为 `false`，再构建。', 'If a pnpm project reports implicit `any` for `chunk` or `asset` in `vite.config.ts`, try `pnpm exec tsc --noEmit --preserveSymlinks false`. If that passes, set `compilerOptions.preserveSymlinks` to `false` in `tsconfig.json` and rebuild.') },
+          { kind: 'text', text: t('Doctor 会检查常见 MV3 字段和可解析的本地引用。发现错误会返回非零退出码。`skipped` 表示该项未检查。', 'Doctor checks common MV3 fields and local file references. Errors produce a nonzero exit code. A check marked `skipped` did not run.') },
+          { kind: 'text', text: t('在 Chrome 中重新加载生产版 `dist`，打开弹窗、查看 worker 控制台、在目标网站触发注入。最后复核 `permissions`、`host_permissions` 和 `web_accessible_resources`。', 'Reload the production `dist` in Chrome. Open the popup, inspect the worker console and trigger injection on the target site. Review `permissions`, `host_permissions` and `web_accessible_resources`.') },
         ],
-        limits: ['Registrations must be recreated after an extension reload or update, and changing such an entry reloads the extension.'],
       },
       {
-        id: 'permissions',
-        code: '09',
-        title: 'Permissions: automatic and manual',
-        summary: 'Which permissions the plugin adds, and which you must write yourself.',
+        id: 'faq', code: '11', title: t('排查问题', 'Troubleshooting'),
+        summary: t('先看构建产物，再检查 Chrome 加载的是哪个目录。', 'Start with the files on disk and confirm which directory Chrome loaded.'),
         blocks: [
-          {
-            kind: 'list',
-            items: [
-              'Automatic: permissions behind `chrome.*` / `browser.*` member access, merged and deduplicated with the ones you declare.',
-              'Manual: host permissions, `activeTab`, native messaging and context-dependent permissions.',
-              'Provenance: `chrome-extension-diagnostics.json` in the output records whether each permission was declared or inferred.',
-            ],
-          },
-        ],
-        limits: ['`autoPermissions: false` turns inference off completely.'],
-      },
-      {
-        id: 'verify',
-        code: '10',
-        title: 'Check the output',
-        summary: 'Two commands worth running before you ship.',
-        blocks: [
-          {
-            kind: 'commands',
-            label: 'Static check and checkup',
-            lines: [
-              'pnpm run verify:extension -- --dist dist',
-              'pnpm exec chrome-extension-doctor --dist dist --json',
-            ],
-          },
-          {
-            kind: 'list',
-            items: [
-              '`verify:extension` checks the Manifest, local references and icon formats.',
-              'Doctor goes further: `--dev-url` inspects the dev server and `--cdp` attaches to a running Chrome.',
-              'Finally load `dist` in `chrome://extensions` and open the popup and the service worker panel to confirm there are no errors.',
-            ],
-          },
-        ],
-        limits: ['Opening the HTML in a browser is not extension runtime validation.'],
-      },
-      {
-        id: 'faq',
-        code: '11',
-        title: 'Common symptoms',
-        summary: 'Where to look when something looks wrong.',
-        blocks: [
-          {
-            kind: 'table',
-            head: ['Symptom', 'Cause and fix'],
-            rows: [
-              ['SVG icons do not show', 'Chrome only loads raster manifest icons; use PNG files in public/'],
-              ['Nothing changes after a content-script edit', 'The default path needs a host page refresh; enable in-place updates to replace directly'],
-              ['Extension pages close', 'Worker, Manifest or shared dependency edits reload the whole extension; reopen them'],
-              ['The side panel will not open', 'It needs the sidePanel permission, and sidePanel.open() must run inside a user gesture'],
-              ['The build fails on a missing Tailwind dependency', 'Install @tailwindcss/postcss, or set tailwind: false'],
-              ['Copy shows __MSG_extName__', 'Chrome resolves the placeholder at runtime; read it with chrome.i18n.getMessage, or check the name in chrome://extensions'],
-            ],
-          },
+          { kind: 'table', head: [t('现象', 'Symptom'), t('检查项', 'What to check')], rows: [
+            [t('点击图标没有注入脚本', 'Clicking does not inject'), t('检查是否仍有 `action.default_popup`。确认使用普通网页并已授权', 'Check for `action.default_popup`. Use an ordinary web page with the required access')],
+            [t('产物里仍然有 .ts 路径', 'A .ts path remains'), t('检查路径是否由参数或字符串拼接产生，参考[动态入口](#dynamic-scripts)', 'Look for computed paths or function arguments. See [dynamic entries](#dynamic-scripts)')],
+            [t('页面保留旧脚本', 'Old code is still running'), t('刷新宿主网页，让 Chrome 重新注入。动态脚本需检查注册状态', 'Refresh the host page to inject the new script. Check dynamic registrations')],
+            [t('侧栏打不开', 'Side panel stays closed'), t('检查 `sidePanel` 权限，并在用户手势内调用 `sidePanel.open()`', 'Check `sidePanel` and call `sidePanel.open()` during a user gesture')],
+            [t('缺少 Tailwind 依赖', 'Missing Tailwind dependency'), t('安装 `@tailwindcss/postcss` 或设置 `tailwind: false`', 'Install `@tailwindcss/postcss` or set `tailwind: false`')],
+            [t('图标或名称显示异常', 'Wrong icon or name'), t('用 PNG 图标，检查 `_locales` 和 `default_locale`，在 Chrome 中查看名称', 'Use PNG icons, check `_locales` and `default_locale`, then inspect the name in Chrome')],
+          ] },
         ],
       },
     ],
-  },
+  }
 }
+
+export const guide = { zh: buildGuide('zh'), en: buildGuide('en') }

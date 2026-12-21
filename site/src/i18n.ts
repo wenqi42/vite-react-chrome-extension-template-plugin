@@ -22,8 +22,8 @@ export function href(lang: Lang, route: Route, hash?: string): string {
 export const ui = {
   zh: {
     skip: '跳到主要内容',
-    brand: 'XT/CORE',
-    brandNote: 'VITE × CHROME MV3',
+    brand: 'Vite React Chrome Extension',
+    brandNote: 'MV3',
     nav: { home: '首页', features: '功能', guide: '使用指南' },
     langLabel: '语言',
     langs: { zh: '中文', en: 'EN' },
@@ -36,14 +36,13 @@ export const ui = {
     statusOff: '不支持',
     more: '查看详情',
     repo: '仓库',
-    docs: '仓库文档',
-    footerNote: '静态文档站点，不加载扩展产物，也不代表扩展运行时验收。',
-    builtWith: 'Astro · Tailwind CSS 4',
+    docs: '示例与源码',
+    footerNote: '模板使用 React 和 TypeScript。单独接入 Vite 插件时，也可以用原生 DOM 写扩展。',
   },
   en: {
     skip: 'Skip to content',
-    brand: 'XT/CORE',
-    brandNote: 'VITE × CHROME MV3',
+    brand: 'Vite React Chrome Extension',
+    brandNote: 'MV3',
     nav: { home: 'Home', features: 'Features', guide: 'Guide' },
     langLabel: 'Language',
     langs: { zh: '中文', en: 'EN' },
@@ -56,17 +55,16 @@ export const ui = {
     statusOff: 'Not supported',
     more: 'Read more',
     repo: 'Repository',
-    docs: 'Repository docs',
-    footerNote: 'A static documentation site: it loads no extension output and is not runtime validation.',
-    builtWith: 'Astro · Tailwind CSS 4',
+    docs: 'Examples and source',
+    footerNote: 'The starter uses React and TypeScript. The Vite plugin also works with plain DOM APIs.',
   },
 } as const satisfies Record<Lang, Record<string, unknown>>
 
 export const repoUrl = 'https://github.com/wenqi42/vite-react-chrome-extension-template-plugin'
 export const repoBranch = 'master'
 export const repoDocs = [
-  { label: 'README.md', path: 'README.md' },
-  { label: 'README.zh-CN.md', path: 'README.zh-CN.md' },
-  { label: 'docs/acceptance-matrix.md', path: 'docs/acceptance-matrix.md' },
-  { label: 'docs/feature-roadmap.md', path: 'docs/feature-roadmap.md' },
+  { label: 'React', path: 'examples/basic-extension' },
+  { label: 'Vanilla JS', path: 'examples/vanilla-extension' },
+  { label: 'Side panel', path: 'examples/network-rewrite-extension' },
+  { label: 'AI Skills', path: 'packages/skills' },
 ]

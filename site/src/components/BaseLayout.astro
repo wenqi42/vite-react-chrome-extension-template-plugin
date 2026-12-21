@@ -53,14 +53,6 @@ const enHref = new URL(href('en', route), origin).href
     </script>
   </head>
   <body>
-    <div class="bg" aria-hidden="true">
-      <div class="bg-blob bg-blob-cyan"></div>
-      <div class="bg-blob bg-blob-violet"></div>
-      <div class="bg-blob bg-blob-pink"></div>
-      <div class="bg-grid"></div>
-      <div class="bg-spot"></div>
-    </div>
-
     <a class="skip" href="#main">{t.skip}</a>
     <SiteHeader lang={lang} route={route} />
     <main id="main">
@@ -74,30 +66,6 @@ const enHref = new URL(href('en', route), origin).href
       const root = document.documentElement
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
       root.dataset.motion = 'on'
-
-      /* Page spotlight follows the pointer. */
-      window.addEventListener(
-        'pointermove',
-        event => {
-          root.style.setProperty('--mx', `${event.clientX}px`)
-          root.style.setProperty('--my', `${event.clientY}px`)
-        },
-        { passive: true },
-      )
-
-      /* Cards and steps light up under the pointer. */
-      document.addEventListener(
-        'pointermove',
-        event => {
-          const target = event.target as HTMLElement | null
-          const glow = target?.closest<HTMLElement>('.card, .step')
-          if (!glow) return
-          const rect = glow.getBoundingClientRect()
-          glow.style.setProperty('--mx', `${event.clientX - rect.left}px`)
-          glow.style.setProperty('--my', `${event.clientY - rect.top}px`)
-        },
-        { passive: true },
-      )
 
       /* Scroll reveals. */
       if (reduced) {
@@ -127,49 +95,6 @@ const enHref = new URL(href('en', route), origin).href
         )
         document.querySelectorAll<HTMLElement>('[data-reveal]').forEach(element => reveal.observe(element))
       }
-
-      /* Typewriter for the hero command. */
-      document.querySelectorAll<HTMLElement>('[data-typed]').forEach(element => {
-        const text = element.dataset.typed ?? ''
-        if (reduced || !text) return
-        const caret = document.createElement('span')
-        caret.className = 'cmd-caret'
-        element.textContent = ''
-        let index = 0
-        const step = () => {
-          index += 1
-          element.textContent = text.slice(0, index)
-          element.append(caret)
-          if (index < text.length) window.setTimeout(step, 16)
-          else window.setTimeout(() => caret.remove(), 2600)
-        }
-        window.setTimeout(step, 700)
-      })
-
-      /* Count-up numbers. */
-      document.querySelectorAll<HTMLElement>('[data-count]').forEach(element => {
-        const target = element.dataset.count ?? ''
-        const match = /^(\d+)(.*)$/.exec(target)
-        if (!match || reduced) return
-        const [, digits, rest] = match
-        const counter = new IntersectionObserver(
-          entries => {
-            for (const entry of entries) {
-              if (!entry.isIntersecting) continue
-              counter.disconnect()
-              animate(0, Number(digits), {
-                duration: 1.2,
-                ease: 'easeOut',
-                onUpdate: value => {
-                  element.textContent = `${Math.round(value)}${rest}`
-                },
-              })
-            }
-          },
-          { threshold: 0.4 },
-        )
-        counter.observe(element)
-      })
 
       /* Sidebar highlights the section currently in view. */
       const navLinks = [...document.querySelectorAll<HTMLAnchorElement>('.docs-nav-list a')]
