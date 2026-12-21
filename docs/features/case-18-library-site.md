@@ -4,8 +4,8 @@
 
 `site/` 使用 Astro 输出中英文静态文档，通过 [GitHub Pages 工作流](../../.github/workflows/deploy.yml) 发布到[项目文档站](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/)。
 
-- 首页 `/` 提供新建项目和已有项目两个入口。切换 `executeScript`、`registerContentScripts` 和 `permissions` 示例可以对照源码和构建结果。代码为静态节选，切换时不会运行构建或访问 Chrome。
-- 功能页 `/features/` 从三种注入方式的选择讲起，覆盖入口、资源、权限、开发重载、HMR、Doctor 和兼容范围。
+- 首页 `/` 介绍 React + TypeScript 模板和可以省下的 Manifest 配置，并提供新建项目和已有项目两个入口。切换 `executeScript`、`registerContentScripts` 和 `permissions` 示例可以对照源码和构建结果。代码为静态节选，切换时不会运行构建或访问 Chrome。
+- 功能页 `/features/` 从无需手写 Manifest 的设置弹窗讲起，再说明页面入口、脚本注入、资源、权限、开发重载、HMR、Doctor 和兼容范围。
 - 指南 `/guide/` 分别演示生成 React 项目和在已有 Vite 项目中实现阅读模式。后续章节说明站点注册、权限来源、静态内容脚本草稿保留、构建检查和排错。
 
 每个页面都有中英文两个静态路由（`/`、`/en/`，`/features/`、`/en/features/`，`/guide/`、`/en/guide/`），头部语言切换保持当前页面，`head` 中输出 `canonical` 与 `hreflang`。线上站点以 `/vite-react-chrome-extension-template-plugin/` 为 base，导航、favicon、脚本、样式和字体都带同一前缀。文案集中在 `site/src/content/`，组件只负责渲染。

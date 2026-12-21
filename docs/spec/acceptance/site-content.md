@@ -4,7 +4,10 @@
 
 | 场景 | 操作 | 应看到的结果 |
 | --- | --- | --- |
-| 首页 | 查看中英文首屏并切换构建示例 | 一句话描述说明 Vite 如何处理原生调用中的源码路径。`executeScript`、`registerContentScripts` 和权限示例分别展示输入和对应产物，键盘可切换 |
+| 项目定位 | 查看中英文首页、页面描述、根目录和两个包的 README | 首页和仓库简介说明 Vite、React、TypeScript 与减少手写 Manifest 配置的关系，列出模板、页面发现、权限推导和脚本路径处理。模板和插件各自说明用途 |
+| 首页 | 从创建项目读到页面示例，再切换构建示例 | 创建命令和页面目录如何影响 Manifest 出现在脚本示例之前。`executeScript`、`registerContentScripts` 和权限示例分别展示输入和对应产物，键盘可切换 |
+| 页面示例 | 在新生成的项目中分别保留和移除 `modules/options` 后构建 | 默认配置下，前者的 `options_ui.page` 指向 `modules/options/index.html`，后者没有 `options_ui`。显式权限仍由开发者维护 |
+| 权限示例 | 构建一个调用 `chrome.storage.local` 的最小弹窗，不配置 `manifest.permissions` | 输出 Manifest 包含 `storage`，Doctor 将其标为推导权限。文档说明 `activeTab`、主机权限等仍需显式声明 |
 | 上手 | 分别选择新项目和现有项目 | 两条路径到达对应语言的指南。现有项目包含安装命令、完整 worker 和注入脚本示例、手动权限、构建和检查方法 |
 | 功能边界 | 对照功能页、指南和 README | 区分 Manifest 静态声明、可静态解析的动态调用、显式动态入口。说明主机权限、原地更新的前提、动态脚本重载和 Doctor 静态检查范围 |
 | 导航 | 访问六个生产路由，使用页内目录、站内链接和语言切换 | 资源和链接保留 Pages 子路径，锚点存在，语言切换保留页面，复制按钮复制完整命令 |

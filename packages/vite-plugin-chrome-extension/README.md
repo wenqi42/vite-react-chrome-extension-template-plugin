@@ -1,6 +1,6 @@
 # @vite-react-chrome-extension/plugin
 
-Build Chrome MV3 extensions in an existing Vite project. Write `files: ['./reader.ts']` in `chrome.scripting.executeScript` and the plugin builds `scripts/reader.js` and rewrites the call.
+Build Chrome MV3 extensions in an existing Vite project with minimal manual manifest configuration. The plugin discovers page entries, infers common API permissions and rewrites script paths to point to the built files.
 
 [Reader mode example](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#install) · [Trace a permission](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#permissions) · [Content script HMR](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#content-hmr)
 
@@ -39,7 +39,6 @@ export default defineConfig({
       manifest: {
         name: 'My Extension',
         version: '1.0.0',
-        permissions: ['storage'],
       },
       background: defineBackground('src/background.ts'),
     }),
@@ -56,7 +55,7 @@ export default defineConfig({
 }
 ```
 
-The plugin is framework-agnostic: keep the Vite plugins your project already uses. The React example above is optional.
+Keep the Vite plugins your project already uses. React is optional. If `src/background.ts` calls `chrome.storage.local.get()`, the build adds `storage` without a `manifest.permissions` entry.
 
 ### Pages
 
@@ -218,7 +217,7 @@ More details and examples: [documentation site](https://wenqi42.github.io/vite-r
 
 ## 简体中文
 
-在已有 Vite 项目里开发 Chrome MV3 扩展。直接在 `chrome.scripting.executeScript` 里写 `files: ['./reader.ts']`，插件会生成 `scripts/reader.js` 并改好调用路径。
+给已有的 Vite 项目加上 Chrome MV3 扩展构建。插件会发现页面入口、推导常用 API 权限，并将脚本源码路径改为产物路径，减少需要手写的 Manifest 配置。
 
 完整指南和示例见在线文档站点：[wenqi42.github.io/vite-react-chrome-extension-template-plugin](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/)。
 
@@ -255,7 +254,6 @@ export default defineConfig({
       manifest: {
         name: 'My Extension',
         version: '1.0.0',
-        permissions: ['storage'],
       },
       background: defineBackground('src/background.ts'),
     }),
@@ -272,7 +270,7 @@ export default defineConfig({
 }
 ```
 
-插件与框架无关，保留项目已有的 Vite 插件即可；上面的 React 配置只是示例。
+可以保留项目已有的框架插件，上面的 React 配置只是示例。如果 `src/background.ts` 调用了 `chrome.storage.local.get()`，构建时会自动补上 `storage`，无需在 `manifest.permissions` 中再写一次。
 
 ### 页面
 

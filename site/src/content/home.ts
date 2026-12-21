@@ -66,16 +66,24 @@ chrome.scripting.executeScript({
 export const home = {
   zh: {
     title: 'Chrome 扩展开发脚手架',
-    description: '用 Vite 和 React 创建扩展，直接在 chrome.scripting 里写 .ts 路径，打包时自动改成 .js。',
+    description: '用 Vite、React 和 TypeScript 开发 Chrome 扩展写更少的 Manifest 配置。',
+    summary: '模板自带弹窗、设置页、侧栏、DevTools 页和后台。插件自动发现页面入口、推导常用权限并改写脚本路径。',
+    meta: '基于 Vite 的 Chrome 扩展开发脚手架，自带 React + TypeScript 模板，自动发现页面、推导常用 API 权限并处理脚本路径。',
     create: '新建 React 项目',
     install: '接入已有 Vite 项目',
-    compare: '从源码到产物',
+    compare: '对照源码和构建产物',
     details: '查看完整示例',
-    start: '先跑起来，再决定保留哪些页面',
+    start: '创建第一个扩展',
     steps: [
-      '选择是否使用 ESLint、Prettier 和 Tailwind，再选一种样式格式。也可以[用参数指定](/guide/#cli)。',
+      '按提示选择样式和工具，也可以[用参数指定](/guide/#cli)。模板已配好 `@types/chrome`，编辑器能提示 Chrome API 的参数和返回值。',
       '首次构建完成后，打开 `chrome://extensions`，开启开发者模式，点「加载已解压的扩展程序」，选中 `my-extension/dist`。',
       '把 `modules/popup/index.tsx` 里的 `Vite + React + Chrome` 改成项目名，保存后重新打开弹窗。',
+    ],
+    build: '哪些配置可以省下来？',
+    defaults: [
+      ['pages', '页面入口跟着目录走', '保留 `modules/options/`，构建时就会生成 `options_ui`。不需要设置页，移除这个目录，重新构建即可。'],
+      ['manifest', '常用 API 权限从代码推导', '弹窗用 `chrome.storage.local` 保存设置时，可以省略 `manifest.permissions`，构建会补上 `storage`。主机权限、`activeTab` 等仍需显式声明。'],
+      ['dynamic', '用源码路径引用脚本', '声明内容脚本或按需注入时，直接写 `./reader.ts`。插件会打包能静态解析的入口，把引用改成实际的 `.js` 路径。'],
     ],
     next: '接下来想做什么？',
     topics: [
@@ -90,16 +98,24 @@ export const home = {
   },
   en: {
     title: 'Chrome extension starter',
-    description: 'Start with Vite and React, write .ts paths directly in chrome.scripting calls, and let the plugin bundle your scripts and rewrite the paths.',
+    description: 'Build with Vite, React and TypeScript. Write less of the manifest by hand.',
+    summary: 'The template includes popup, options, side panel and DevTools pages and a background worker. The build discovers pages, infers common API permissions and resolves script paths.',
+    meta: 'A Vite starter for Chrome extensions with a React and TypeScript template, automatic page discovery, permission inference and script path rewriting.',
     create: 'Start with React',
     install: 'Add to a Vite project',
-    compare: 'Source and build output',
+    compare: 'Compare source and build output',
     details: 'See the full example',
-    start: 'Run the extension and keep the pages you need',
+    start: 'Create your first extension',
     steps: [
-      'Choose ESLint, Prettier, Tailwind and a stylesheet format at the prompts or [set the CLI flags](/en/guide/#cli).',
+      'Choose tools and styles at the prompts or [pass CLI flags](/en/guide/#cli). The template includes `@types/chrome` for Chrome API signatures in your editor.',
       'After the first build, open `chrome://extensions`, turn on Developer mode and choose Load unpacked. Select `my-extension/dist`.',
       'Replace `Vite + React + Chrome` in `modules/popup/index.tsx` with your project name, save and reopen the popup.',
+    ],
+    build: 'What does the build fill in?',
+    defaults: [
+      ['pages', 'Page entries follow your folders', 'Keep `modules/options/` and the build adds `options_ui`. Remove the folder and rebuild to drop the settings page.'],
+      ['manifest', 'API permissions come from your code', 'If your popup saves settings with `chrome.storage.local`, you can omit `manifest.permissions`. The build adds `storage`. Declare host permissions and grants such as `activeTab` yourself.'],
+      ['dynamic', 'Reference scripts by source path', 'Use `./reader.ts` in a content script declaration or an injection call. The build bundles statically resolvable entries and rewrites references to the emitted `.js` paths.'],
     ],
     next: 'What are you building?',
     topics: [

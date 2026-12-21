@@ -2,9 +2,16 @@
 
 **English** · [简体中文](https://github.com/wenqi42/vite-react-chrome-extension-template-plugin/blob/master/README.zh-CN.md)
 
-**A Vite and React starter for Chrome extensions that lets you use TypeScript file paths directly in native `chrome.scripting` calls.**
+**A Vite starter for Chrome extensions with a React and TypeScript template, automatic permission inference, script path resolution and less manifest boilerplate.**
 
 [Docs and examples](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/) · [Existing Vite project](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#install) · [React example](examples/basic-extension) · [Plain DOM example](examples/vanilla-extension)
+
+- **Start from a template.** It comes with popup, options, side panel and DevTools pages, a background worker and `@types/chrome`. Keep the modules you need.
+- **Let folders define pages.** Remove `modules/options` and the next build drops `options_ui` from `manifest.json`.
+- **Infer common permissions.** If your popup saves settings with `chrome.storage.local`, the build adds `storage`. This [minimal popup](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/features/#manifest) omits the entire `manifest` option.
+- **Reference script source files.** Use TypeScript paths in content script declarations or injection calls. The plugin bundles statically resolvable entries and rewrites references to the emitted paths.
+
+Override metadata such as the extension name as needed. Declare host permissions and grants such as `activeTab` explicitly.
 
 ## Quick start
 

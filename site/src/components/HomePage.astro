@@ -14,30 +14,16 @@ const c = home[lang]
 const t = ui[lang]
 ---
 
-<BaseLayout lang={lang} route="home" title={`${c.title} | ${t.brand}`} description={c.description}>
+<BaseLayout lang={lang} route="home" title={`${c.title} | ${t.brand}`} description={c.meta}>
   <header class="home-intro">
     <h1>{c.title}</h1>
-    <p>{c.description}</p>
+    <p class="home-description">{c.description}</p>
+    <p class="home-summary">{c.summary}</p>
     <div class="start-links">
       <a class="btn btn-primary" href={href(lang, 'guide', 'quick-start')}>{c.create} →</a>
       <a class="inline-link" href={href(lang, 'guide', 'install')}>{c.install} →</a>
     </div>
   </header>
-
-  <fieldset class="comparison" id="why">
-    <legend>{c.compare}</legend>
-    {examples.map((example, i) => (
-      <div class="example-choice">
-        <input type="radio" name="build-example" id={`choice-${i}`} checked={i === 0} aria-controls={`example-${i}`} />
-        <label for={`choice-${i}`}>{example.label}</label>
-        <div class="example-result" id={`example-${i}`}>
-          <CodeBlock filename={example.label === 'permissions' ? 'vite.config.ts + src/background.ts' : 'src/background.ts'} code={example.source} highlight={example.highlight[0]} />
-          <CodeBlock filename={example.file} code={example.output} highlight={example.highlight[1]} />
-          <p>{example.note[lang]} <a class="inline-link" href={href(lang, 'guide', example.section)}>{c.details} →</a></p>
-        </div>
-      </div>
-    ))}
-  </fieldset>
 
   <section class="home-section" id="quick-start">
     <h2>{c.start}</h2>
@@ -45,6 +31,37 @@ const t = ui[lang]
       <CommandBlock lines={[createCommand, 'cd my-extension', 'pnpm install', 'pnpm run dev']} label="shell" copyLabel={t.copy} copiedLabel={t.copied} />
       <ol>{c.steps.map(step => <li><Inline text={step} /></li>)}</ol>
     </div>
+  </section>
+
+  <section class="home-section" aria-labelledby="build-defaults">
+    <h2 id="build-defaults">{c.build}</h2>
+    <ul class="topics build-topics">
+      {c.defaults.map(([id, title, text]) => (
+        <li>
+          <a href={href(lang, 'features', id)}>
+            <h3>{title} <span aria-hidden="true">→</span></h3>
+            <p><Inline text={text} /></p>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="build-examples" id="why">
+    <h2 id="build-examples-title">{c.compare}</h2>
+    <fieldset class="comparison" aria-labelledby="build-examples-title">
+      {examples.map((example, i) => (
+        <div class="example-choice">
+          <input type="radio" name="build-example" id={`choice-${i}`} checked={i === 0} aria-controls={`example-${i}`} />
+          <label for={`choice-${i}`}>{example.label}</label>
+          <div class="example-result" id={`example-${i}`}>
+            <CodeBlock filename={example.label === 'permissions' ? 'vite.config.ts + src/background.ts' : 'src/background.ts'} code={example.source} highlight={example.highlight[0]} />
+            <CodeBlock filename={example.file} code={example.output} highlight={example.highlight[1]} />
+            <p>{example.note[lang]} <a class="inline-link" href={href(lang, 'guide', example.section)}>{c.details} →</a></p>
+          </div>
+        </div>
+      ))}
+    </fieldset>
   </section>
 
   <section class="home-section" id="features">

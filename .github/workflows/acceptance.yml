@@ -50,7 +50,7 @@ jobs:
   generated-project:
     needs: [quality, matrix]
     # Playwright 1.56 supports Ubuntu 24.04, not the Ubuntu 26.04 image behind ubuntu-latest.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     strategy:
       fail-fast: false
       matrix:
@@ -74,7 +74,7 @@ jobs:
           path: .cache/acceptance
   browser-regressions:
     needs: quality
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6

@@ -1,27 +1,28 @@
 import type { DocsContent, Lang } from './types'
 
 const manifestConfig = `import { defineConfig } from 'vite'
-import chromeExtension, {
-  defineBackground,
-  defineManifest,
-} from '@vite-react-chrome-extension/plugin'
-
-const manifest = defineManifest(({ mode }) => ({
-  name: \`My Extension (\${mode})\`,
-  version: '1.0.0',
-  permissions: ['storage'],
-}))
+import react from '@vitejs/plugin-react'
+import chromeExtension from '@vite-react-chrome-extension/plugin'
 
 export default defineConfig({
   base: './',
-  plugins: [
-    chromeExtension({
-      manifest,
-      background: defineBackground('src/background.ts'),
-      tailwind: false,
-    }),
-  ],
+  plugins: [react(), chromeExtension()],
 })`
+
+const saveSettings = `function saveTheme() {
+  return chrome.storage.local.set({ theme: 'dark' })
+}`
+
+const manifestOutput = `{
+  "manifest_version": 3,
+  "name": "Vite React Chrome Extension",
+  "version": "0.1.0",
+  "description": "A Chrome extension built with Vite and React.",
+  "action": {
+    "default_popup": "modules/popup/index.html"
+  },
+  "permissions": ["storage"]
+}`
 
 const backgroundConfig = `chromeExtension({
   background: defineBackground('src/background.ts', { fileName: 'background.js' }),
@@ -70,38 +71,28 @@ const hmrConfig = `chromeExtension({
 export const features: Record<Lang, DocsContent> = {
   zh: {
     meta: {
-      title: '脚本注入、权限与热更新 | Vite React Chrome Extension',
-      description: '按使用场景选择 Chrome 内容脚本的注入方式，了解 Vite 如何找到 TypeScript 入口、生成 Manifest 和记录权限来源。',
+      title: 'Manifest、权限与脚本构建 | Vite React Chrome Extension',
+      description: '查看 Chrome 扩展如何从项目目录和 Chrome API 用法生成 Manifest，了解内容脚本构建、热更新和权限来源。',
     },
     eyebrow: 'Chrome MV3',
     title: '扩展是怎么打包的',
-    intro: '脚手架提供了四个 React 页面和一个后台 worker。要把功能放进用户正在浏览的网页，先决定脚本应该在什么时候运行。',
+    intro: '先看一个只保存设置的弹窗。有了页面目录和 Chrome API 调用，构建就能填好页面入口和常用权限。',
     sections: [
       {
-        id: 'injection', code: '01', title: '选择注入方式',
-        summary: '同一个 `reader.ts`，可以随网页加载，也可以等用户点击图标后再执行。',
-        blocks: [
-          { kind: 'table', head: ['使用场景', '入口写在哪', '谁负责执行'], rows: [
-            ['每次打开匹配网页都运行', '[manifest.content_scripts](#content)', 'Chrome 按静态规则注入'],
-            ['用户为某个站点开启阅读模式', '[registerContentScripts](#dynamic) 的 `js` 和 `css`', 'worker 注册，Chrome 在后续匹配页面注入'],
-            ['只处理当前标签页', '[executeScript](#dynamic) 或 `insertCSS` 的 `files`', '扩展在用户操作后发起调用'],
-          ] },
-          { kind: 'text', text: '后两种写法可以直接填 `./reader.ts`。插件把能静态解析的路径作为入口，只改写产物路径，保留你写的匹配规则和调用时机。看[完整的阅读模式示例](/guide/#install)。' },
-        ],
-      },
-      {
         id: 'manifest',
-        code: '02',
+        code: '01',
         title: '生成 Manifest',
-        summary:
-          '插件根据页面、worker 和脚本入口生成 `manifest.json`，再应用你的 `manifest` 配置，最后写入构建后的真实路径。',
+        summary: '用默认配置构建一个弹窗。`modules/popup/index.html` 加载 React 入口，保存按钮调用下面的 `saveTheme`。这里可以省略整个 `manifest` 选项。示例使用默认的 [Tailwind 集成](#tailwind)。',
         blocks: [
           { kind: 'code', filename: 'vite.config.ts', code: manifestConfig },
+          { kind: 'code', filename: 'modules/popup/index.tsx', code: saveSettings },
+          { kind: 'code', filename: 'dist/manifest.json', code: manifestOutput },
+          { kind: 'text', text: '`default_popup` 来自页面目录，`storage` 来自 `chrome.storage.local`。扩展名称、版本和描述有默认值，发布前可以用 `manifest` 改成自己的。' },
           {
             kind: 'list',
             items: [
               '对象递归合并，数组整体替换。显式 `permissions` 还会与推导权限合并去重。',
-              '支持对象、Promise 和接收 Vite 环境的函数。示例里的 `mode` 用来区分开发版和生产版的名称。',
+              '`manifest` 支持对象、Promise 和接收 Vite 环境的函数，可以根据 `mode` 区分开发版和生产版。',
               '页面、background、content script 里写的源码路径会被纳入构建，并自动换成产物文件名。',
               '图标请用 PNG：Chrome 只加载栅格格式的 manifest 图标，SVG 会被静默替换成首字母图标。',
             ],
@@ -114,7 +105,7 @@ export const features: Record<Lang, DocsContent> = {
       },
       {
         id: 'pages',
-        code: '03',
+        code: '02',
         title: '页面入口发现',
         summary: '插件会查找 `modules` 下各页面的 `index.html`。例如添加 `modules/options/index.html` 后，Chrome 就能从扩展管理页打开选项页。',
         blocks: [
@@ -142,7 +133,7 @@ export const features: Record<Lang, DocsContent> = {
       },
       {
         id: 'background',
-        code: '04',
+        code: '03',
         title: '后台 Service Worker',
         summary: '`defineBackground()` 把 worker 源码纳入构建，并固定输出文件名。',
         blocks: [
@@ -156,6 +147,18 @@ export const features: Record<Lang, DocsContent> = {
           },
         ],
         limits: ['开发时改动 worker 会重载整个扩展，已经打开的扩展页面会被关闭。'],
+      },
+      {
+        id: 'injection', code: '04', title: '选择注入方式',
+        summary: '同一个 `reader.ts`，可以随网页加载，也可以等用户点击图标后再执行。',
+        blocks: [
+          { kind: 'table', head: ['使用场景', '入口写在哪', '谁负责执行'], rows: [
+            ['每次打开匹配网页都运行', '[manifest.content_scripts](#content)', 'Chrome 按静态规则注入'],
+            ['用户为某个站点开启阅读模式', '[registerContentScripts](#dynamic) 的 `js` 和 `css`', 'worker 注册，Chrome 在后续匹配页面注入'],
+            ['只处理当前标签页', '[executeScript](#dynamic) 或 `insertCSS` 的 `files`', '扩展在用户操作后发起调用'],
+          ] },
+          { kind: 'text', text: '后两种写法可以直接填 `./reader.ts`。插件把能静态解析的路径作为入口，只改写产物路径，保留你写的匹配规则和调用时机。看[完整的阅读模式示例](/guide/#install)。' },
+        ],
       },
       {
         id: 'content',
@@ -370,38 +373,28 @@ export const features: Record<Lang, DocsContent> = {
   },
   en: {
     meta: {
-      title: 'Script injection, permissions and HMR | Vite React Chrome Extension',
-      description: 'Choose when to run content scripts. See how Vite builds TypeScript entries, generates a manifest and records permission sources.',
+      title: 'Manifest, permissions and script builds | Vite React Chrome Extension',
+      description: 'See how a Chrome extension build fills in the Manifest from page folders and API usage. Explore content scripts, HMR and permission sources.',
     },
     eyebrow: 'Chrome MV3',
     title: 'How the build works',
-    intro: 'The starter provides four React pages and a background worker. To add a feature to a page someone is browsing, first decide when the script should run.',
+    intro: 'Start with a popup that saves a setting. The build can fill in page entries and common permissions from the folder layout and Chrome API usage.',
     sections: [
       {
-        id: 'injection', code: '01', title: 'Choose when to inject',
-        summary: 'The same `reader.ts` can run on every visit or wait for a toolbar click.',
-        blocks: [
-          { kind: 'table', head: ['When to run', 'Where to declare it', 'How it runs'], rows: [
-            ['Every matching visit', '[manifest.content_scripts](#content)', 'Chrome applies the static rules'],
-            ['After reader mode is enabled for a site', '`js` and `css` in [registerContentScripts](#dynamic)', 'Chrome injects on matching visits after registration'],
-            ['Once in the current tab', '`files` in [executeScript](#dynamic) or `insertCSS`', 'Your extension calls the API in response to an action'],
-          ] },
-          { kind: 'text', text: 'Both dynamic approaches accept `./reader.ts` directly. The plugin builds statically resolvable files and rewrites their paths. Your code controls the timing and matches. See the [reader mode example](/en/guide/#install).' },
-        ],
-      },
-      {
         id: 'manifest',
-        code: '02',
+        code: '01',
         title: 'Generated Manifest',
-        summary:
-          'The plugin builds a manifest from your pages, worker and content scripts, applies your manifest overrides and writes the emitted filenames into manifest.json.',
+        summary: 'Build a popup with the default [Tailwind integration](#tailwind). `modules/popup/index.html` loads the React entry and the save button calls `saveTheme`. You can omit the entire `manifest` option here.',
         blocks: [
           { kind: 'code', filename: 'vite.config.ts', code: manifestConfig },
+          { kind: 'code', filename: 'modules/popup/index.tsx', code: saveSettings },
+          { kind: 'code', filename: 'dist/manifest.json', code: manifestOutput },
+          { kind: 'text', text: '`default_popup` comes from the page folder and `storage` comes from `chrome.storage.local`. Name, version and description have defaults. Set your own values in `manifest` before release.' },
           {
             kind: 'list',
             items: [
               'Objects merge recursively and arrays replace whole values. Explicit `permissions` also merge with inferred permissions, removing duplicates.',
-              'Pass an object, a Promise or a function that receives the Vite environment. The example uses `mode` to distinguish development builds by name.',
+              'Pass an object, a Promise or a function that receives the Vite environment. Use `mode` to distinguish development and production builds.',
               'Source paths written in pages, the background worker and content scripts join the build and are replaced with output file names.',
               'Use PNG icons: Chrome only loads raster manifest icons and silently replaces SVG entries with a letter icon.',
             ],
@@ -414,7 +407,7 @@ export const features: Record<Lang, DocsContent> = {
       },
       {
         id: 'pages',
-        code: '03',
+        code: '02',
         title: 'Page entry discovery',
         summary: 'The plugin looks for `index.html` files under `modules`. For example, add `modules/options/index.html` to make your settings page available from Chrome’s extension manager.',
         blocks: [
@@ -442,7 +435,7 @@ export const features: Record<Lang, DocsContent> = {
       },
       {
         id: 'background',
-        code: '04',
+        code: '03',
         title: 'Background worker',
         summary: '`defineBackground()` adds the worker source to the build and keeps a stable output name.',
         blocks: [
@@ -456,6 +449,18 @@ export const features: Record<Lang, DocsContent> = {
           },
         ],
         limits: ['Editing the worker in development reloads the whole extension and closes open extension pages.'],
+      },
+      {
+        id: 'injection', code: '04', title: 'Choose when to inject',
+        summary: 'The same `reader.ts` can run on every visit or wait for a toolbar click.',
+        blocks: [
+          { kind: 'table', head: ['When to run', 'Where to declare it', 'How it runs'], rows: [
+            ['Every matching visit', '[manifest.content_scripts](#content)', 'Chrome applies the static rules'],
+            ['After reader mode is enabled for a site', '`js` and `css` in [registerContentScripts](#dynamic)', 'Chrome injects on matching visits after registration'],
+            ['Once in the current tab', '`files` in [executeScript](#dynamic) or `insertCSS`', 'Your extension calls the API in response to an action'],
+          ] },
+          { kind: 'text', text: 'Both dynamic approaches accept `./reader.ts` directly. The plugin builds statically resolvable files and rewrites their paths. Your code controls the timing and matches. See the [reader mode example](/en/guide/#install).' },
+        ],
       },
       {
         id: 'content',

@@ -546,12 +546,18 @@ main {
   font-size: 3rem;
 }
 
-.home-intro p {
-  margin: 1rem 0 1.5rem;
+.home-intro .home-description {
+  margin: 0.9rem 0 0.4rem;
   color: #e4ebff;
   font-size: 1.2rem;
   max-width: 84ch;
   overflow-wrap: anywhere;
+}
+
+.home-summary {
+  max-width: 90ch;
+  margin-bottom: 1.4rem;
+  color: var(--muted);
 }
 
 .start-links {
@@ -569,20 +575,20 @@ main {
   text-transform: none;
 }
 
+.build-examples {
+  padding: 2rem 0;
+}
+
+.build-examples h2 {
+  margin-bottom: 0.6rem;
+  font-size: 1.75rem;
+}
+
 .comparison {
   min-width: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 0 1.5rem;
-  padding: 0 0 2rem;
-}
-
-.comparison legend {
-  position: absolute;
-  clip-path: inset(50%);
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
 }
 
 .example-choice {
@@ -705,6 +711,20 @@ main {
   align-items: start;
 }
 
+@media (min-width: 1120px) {
+  .start-steps {
+    grid-template-columns: 36rem minmax(0, 1fr);
+  }
+}
+
+.start-steps .cmd {
+  box-shadow: 0 6px 16px rgba(2, 6, 40, 0.15);
+}
+
+.start-steps .cmd-copy {
+  font-size: 0.8rem;
+}
+
 .start-steps ol {
   padding-left: 1.5rem;
   list-style: decimal;
@@ -717,6 +737,12 @@ main {
 
 .topics {
   margin-bottom: 1rem;
+}
+
+.build-topics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 2rem;
+  margin-bottom: 0;
 }
 
 .topics a {
@@ -747,7 +773,7 @@ main {
     font-size: 2rem;
   }
 
-  .home-intro p {
+  .home-intro .home-description {
     font-size: 1rem;
   }
 
@@ -759,7 +785,7 @@ main {
     font-size: 0.78rem;
   }
 
-  .example-result, .start-steps, .topics {
+  .example-result, .start-steps, .topics, .build-topics {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto;
   }

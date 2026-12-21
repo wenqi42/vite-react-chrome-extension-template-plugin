@@ -2,9 +2,16 @@
 
 **中文** · [English](https://github.com/wenqi42/vite-react-chrome-extension-template-plugin/blob/master/README.md)
 
-**基于 Vite 和 React 的 Chrome 扩展开发脚手架，让你在原生 `chrome.scripting` 调用里直接写 TypeScript 文件路径。**
+**基于 Vite 的 Chrome 扩展开发脚手架，内置 React + TypeScript 模板，自动推导常用权限、解析脚本路径，写更少的 Manifest 配置。**
 
 [在线示例与文档](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/) · [接入已有项目](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/guide/#install) · [React 示例](examples/basic-extension) · [原生 DOM 示例](examples/vanilla-extension)
+
+- **从模板开始。** 弹窗、设置页、侧栏、DevTools 页、后台 worker 和 `@types/chrome` 已配好，按需要保留模块。
+- **页面按目录识别。** 删掉 `modules/options`，下次构建时 `manifest.json` 里的 `options_ui` 也会消失。
+- **常用权限自动推导。** 弹窗用 `chrome.storage.local` 保存设置，插件就会补上 `storage`。这个[最小弹窗示例](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/features/#manifest)连 `manifest` 选项都省了。
+- **脚本直接引用源码。** 声明内容脚本或按需注入时，可以引用 TypeScript 源文件。插件会打包可静态解析的入口，并将引用改为产物路径。
+
+扩展名称等元数据可以按需覆盖，主机权限、`activeTab` 等仍由你显式声明。
 
 ## 快速开始
 

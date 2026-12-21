@@ -1,6 +1,6 @@
 # @vite-react-chrome-extension/template
 
-Start a Chrome MV3 extension with Vite, React and TypeScript. Keep the pages you need and reference `.ts` files directly in native `chrome.scripting` calls.
+Start a Chrome MV3 extension with Vite, React and TypeScript. The template includes extension pages, a background worker and Chrome API types. Keep the modules you need and let the included plugin generate Manifest entries and infer common API permissions.
 
 [Create a project](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#quick-start) · [Build a reader mode](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#install)
 
@@ -101,7 +101,7 @@ pnpm run format:check # when Prettier was selected
 
 ## 简体中文
 
-用 Vite、React 和 TypeScript 创建 Chrome MV3 扩展。保留需要的页面，按需注入的脚本可以直接在 `chrome.scripting` 调用里写 `.ts` 路径。
+用 Vite、React 和 TypeScript 创建 Chrome MV3 扩展。模板已经配好扩展页面、后台 worker 和 Chrome API 类型，保留需要的模块，由内置插件生成 Manifest 入口并推导常用 API 权限。
 
 完整指南和示例见在线文档站点：[wenqi42.github.io/vite-react-chrome-extension-template-plugin](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/)。
 
