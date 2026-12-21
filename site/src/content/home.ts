@@ -66,7 +66,8 @@ chrome.scripting.executeScript({
 export const home = {
   zh: {
     title: 'Chrome 扩展开发脚手架',
-    description: '用 Vite、React 和 TypeScript 开发 Chrome 扩展写更少的 Manifest 配置。',
+    slogan: 'Write less manifest.',
+    description: '用 Vite、React 和 TypeScript 开发 Chrome 扩展，写更少的 Manifest 配置。',
     summary: '模板自带弹窗、设置页、侧栏、DevTools 页和后台。插件自动发现页面入口、推导常用权限并改写脚本路径。',
     meta: '基于 Vite 的 Chrome 扩展开发脚手架，自带 React + TypeScript 模板，自动发现页面、推导常用 API 权限并处理脚本路径。',
     create: '新建 React 项目',
@@ -98,7 +99,8 @@ export const home = {
   },
   en: {
     title: 'Chrome extension starter',
-    description: 'Build with Vite, React and TypeScript. Write less of the manifest by hand.',
+    slogan: 'Write less manifest.',
+    description: 'Build Chrome extensions with Vite, React and TypeScript.',
     summary: 'The template includes popup, options, side panel and DevTools pages and a background worker. The build discovers pages, infers common API permissions and resolves script paths.',
     meta: 'A Vite starter for Chrome extensions with a React and TypeScript template, automatic page discovery, permission inference and script path rewriting.',
     create: 'Start with React',

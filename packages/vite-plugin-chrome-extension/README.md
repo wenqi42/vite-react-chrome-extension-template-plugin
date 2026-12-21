@@ -1,8 +1,10 @@
 # @vite-react-chrome-extension/plugin
 
-Build Chrome MV3 extensions in an existing Vite project with minimal manual manifest configuration. The plugin discovers page entries, infers common API permissions and rewrites script paths to point to the built files.
+**Write less manifest.**
 
-[Reader mode example](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#install) · [Trace a permission](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#permissions) · [Content script HMR](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#content-hmr)
+Build Chrome MV3 extensions in an existing Vite project. The plugin discovers page entries, infers common API permissions and rewrites script paths to point to the built files.
+
+[See what the build writes](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/features/#manifest) · [Reader mode example](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#install) · [Trace a permission](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#permissions) · [Content script HMR](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#content-hmr)
 
 [English](#english) · [简体中文](#简体中文)
 

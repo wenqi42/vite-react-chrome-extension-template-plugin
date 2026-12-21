@@ -4,7 +4,7 @@
 
 `site/` 使用 Astro 输出中英文静态文档，通过 [GitHub Pages 工作流](../../.github/workflows/deploy.yml) 发布到[项目文档站](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/)。
 
-- 首页 `/` 介绍 React + TypeScript 模板和可以省下的 Manifest 配置，并提供新建项目和已有项目两个入口。切换 `executeScript`、`registerContentScripts` 和 `permissions` 示例可以对照源码和构建结果。代码为静态节选，切换时不会运行构建或访问 Chrome。
+- 首页 `/` 以 `Write less manifest.` 为标题，介绍 React + TypeScript 模板和可以省下的 Manifest 配置，并提供新建项目和已有项目两个入口。切换 `executeScript`、`registerContentScripts` 和 `permissions` 示例可以对照源码和构建结果。代码为静态节选，切换时不会运行构建或访问 Chrome。
 - 功能页 `/features/` 从无需手写 Manifest 的设置弹窗讲起，再说明页面入口、脚本注入、资源、权限、开发重载、HMR、Doctor 和兼容范围。
 - 指南 `/guide/` 分别演示生成 React 项目和在已有 Vite 项目中实现阅读模式。后续章节说明站点注册、权限来源、静态内容脚本草稿保留、构建检查和排错。
 

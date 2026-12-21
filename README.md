@@ -2,16 +2,62 @@
 
 **English** · [简体中文](https://github.com/wenqi42/vite-react-chrome-extension-template-plugin/blob/master/README.zh-CN.md)
 
-**A Vite starter for Chrome extensions with a React and TypeScript template, automatic permission inference, script path resolution and less manifest boilerplate.**
+**Write less manifest.**
+
+A Vite starter for Chrome extensions with a React and TypeScript template, automatic permission inference and script path resolution.
 
 [Docs and examples](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/) · [Existing Vite project](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#install) · [React example](examples/basic-extension) · [Plain DOM example](examples/vanilla-extension)
 
-- **Start from a template.** It comes with popup, options, side panel and DevTools pages, a background worker and `@types/chrome`. Keep the modules you need.
-- **Let folders define pages.** Remove `modules/options` and the next build drops `options_ui` from `manifest.json`.
-- **Infer common permissions.** If your popup saves settings with `chrome.storage.local`, the build adds `storage`. This [minimal popup](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/features/#manifest) omits the entire `manifest` option.
-- **Reference script source files.** Use TypeScript paths in content script declarations or injection calls. The plugin bundles statically resolvable entries and rewrites references to the emitted paths.
+## What the build writes for you
 
-Override metadata such as the extension name as needed. Declare host permissions and grants such as `activeTab` explicitly.
+This popup saves a setting with `chrome.storage.local`. Its Vite config has no `manifest` option.
+
+```ts
+// vite.config.ts
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import chromeExtension from '@vite-react-chrome-extension/plugin'
+
+export default defineConfig({
+  base: './',
+  plugins: [react(), chromeExtension()],
+})
+```
+
+```ts
+// modules/popup/index.tsx
+function saveTheme() {
+  return chrome.storage.local.set({ theme: 'dark' })
+}
+```
+
+The build produces this `dist/manifest.json`.
+
+```json
+{
+  "manifest_version": 3,
+  "name": "Vite React Chrome Extension",
+  "version": "0.1.0",
+  "description": "A Chrome extension built with Vite and React.",
+  "action": {
+    "default_popup": "modules/popup/index.html"
+  },
+  "permissions": ["storage"]
+}
+```
+
+`default_popup` comes from `modules/popup/index.html` and `storage` comes from `chrome.storage.local`. As you add pages and scripts, the build also fills in these fields.
+
+| Manifest field | Filled in from |
+| --- | --- |
+| `action.default_popup`, `options_ui`, `side_panel`, `devtools_page` | `index.html` files under `modules/`. Delete `modules/options` and `options_ui` disappears |
+| `background` | The worker source passed to `defineBackground('src/background.ts')` |
+| `permissions` | `chrome.*` API calls in your code. For example, `chrome.scripting` adds `scripting` |
+| `js` and `css` in `content_scripts` | The `.ts` and `.css` source paths you write, replaced with emitted paths |
+
+Set the name, version, icons and host permissions in the `manifest` option. You also write the match patterns for content scripts. Declare `activeTab` and `nativeMessaging` yourself. A side panel page also needs an explicit `sidePanel` permission when your code never calls `chrome.sidePanel`. Your values override generated ones, and explicit permissions merge with inferred ones. To find the code behind a permission, [check its source in Doctor](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#permissions).
+
+The starter generates a React and TypeScript project. The standalone plugin works with other frameworks and Vite 5, 6 or 7. It targets Chrome Manifest V3. There is no Firefox target, and extension page reloads reset page state.
 
 ## Quick start
 
@@ -34,32 +80,6 @@ pnpm exec chrome-extension-doctor --dist dist --json
 ```
 
 If a pnpm project reports implicit `any` for `chunk` or `asset` in `vite.config.ts`, try `pnpm exec tsc --noEmit --preserveSymlinks false`. If that passes, set `compilerOptions.preserveSymlinks` to `false` in `tsconfig.json` and rebuild.
-
-## Inject a script on click
-
-Suppose you want reader mode to run only when someone clicks the toolbar icon. Reference the source file directly in the worker.
-
-```ts
-// src/background.ts
-chrome.action.onClicked.addListener(async ({ id: tabId }) => {
-  if (tabId == null) return
-  await chrome.scripting.executeScript({
-    target: { tabId },
-    files: ['./reader.ts'],
-  })
-})
-```
-
-The plugin finds `src/reader.ts` in the call, builds `dist/scripts/reader.js` and rewrites the worker to reference `scripts/reader.js`. You can skip the special import suffix and the second entry list in Vite.
-
-| Goal | How to get there |
-| --- | --- |
-| Run on a toolbar click | Declare `activeTab` and `action` in the manifest and remove the default popup. See the [complete reader example](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#install) |
-| Run on selected sites | Call `registerContentScripts` and declare host permissions. For paths chosen at runtime, list candidates in `contentScripts.dynamic` |
-| Find the source of `scripting` | Check `permissions.inferred` in Doctor for the source file and API name |
-| Keep a draft while editing an overlay | Enable HMR for a static content script and manage cleanup and data with `defineContentScript`. Dynamic script edits reload the extension |
-
-The starter generates a React and TypeScript project. The standalone plugin works with other frameworks and Vite 5, 6 or 7. It targets Chrome Manifest V3. There is no Firefox target, and extension page reloads reset page state.
 
 ## Template
 
@@ -117,6 +137,8 @@ export default defineConfig({
   ],
 })
 ```
+
+This config matches the click-to-inject example in [Dynamic content scripts](#dynamic-content-scripts).
 
 The plugin discovers `modules/*/index.html` by default:
 
@@ -239,13 +261,29 @@ HMR development output adds the `scripting` and matching host permissions needed
 
 ## Dynamic content scripts
 
-Scripts injected at runtime with `chrome.scripting` are not in `manifest.content_scripts`. The plugin scans project modules with Babel, collects the static paths in those calls and rewrites the literals to output paths — **no plugin API import and no entry list to maintain**:
+Scripts injected at runtime with `chrome.scripting` are not in `manifest.content_scripts`. The plugin scans project modules with Babel, collects the static paths in those calls and rewrites the literals to output paths. You need no plugin API import, special import suffix or entry list.
+
+Suppose reader mode should run only when someone clicks the toolbar icon. Reference the source file directly in the worker.
 
 ```ts
-// background.ts
+// src/background.ts
+chrome.action.onClicked.addListener(async ({ id: tabId }) => {
+  if (tabId == null) return
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    files: ['./reader.ts'],
+  })
+})
+```
+
+The plugin finds `src/reader.ts` in the call, builds `dist/scripts/reader.js` and rewrites the worker to reference `scripts/reader.js`. It also infers the `scripting` permission and adds `scripts/reader.js` to `web_accessible_resources`. `action.onClicked` only fires when the extension has no popup. Declare `activeTab` and `action` in the manifest, and delete `modules/popup` if your project has one. See the [complete reader example](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#install).
+
+To run on selected sites, register the script with `registerContentScripts` and declare the matching host permissions in the manifest.
+
+```ts
+// modules/background/background.ts
 const script = { js: ['../scripts/highlight.ts'], css: ['../scripts/highlight.css'] }
 await chrome.scripting.registerContentScripts([{ id: 'highlight', matches: ['https://example.com/*'], js: script.js, css: script.css }])
-chrome.scripting.executeScript({ target: { tabId }, files: ['../scripts/reader.ts'] })
 ```
 
 - It collects `executeScript({ files })`, `insertCSS({ files })` and `registerContentScripts([{ js, css }])` (including `browser.scripting.*`); variables in the same module and property reads such as `script.js` are resolved.

@@ -2,16 +2,62 @@
 
 **中文** · [English](https://github.com/wenqi42/vite-react-chrome-extension-template-plugin/blob/master/README.md)
 
-**基于 Vite 的 Chrome 扩展开发脚手架，内置 React + TypeScript 模板，自动推导常用权限、解析脚本路径，写更少的 Manifest 配置。**
+**Write less manifest.**
+
+基于 Vite 的 Chrome 扩展开发脚手架，内置 React + TypeScript 模板，自动推导常用权限、解析脚本路径，写更少的 Manifest 配置。
 
 [在线示例与文档](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/) · [接入已有项目](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/guide/#install) · [React 示例](examples/basic-extension) · [原生 DOM 示例](examples/vanilla-extension)
 
-- **从模板开始。** 弹窗、设置页、侧栏、DevTools 页、后台 worker 和 `@types/chrome` 已配好，按需要保留模块。
-- **页面按目录识别。** 删掉 `modules/options`，下次构建时 `manifest.json` 里的 `options_ui` 也会消失。
-- **常用权限自动推导。** 弹窗用 `chrome.storage.local` 保存设置，插件就会补上 `storage`。这个[最小弹窗示例](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/features/#manifest)连 `manifest` 选项都省了。
-- **脚本直接引用源码。** 声明内容脚本或按需注入时，可以引用 TypeScript 源文件。插件会打包可静态解析的入口，并将引用改为产物路径。
+## 构建替你写了什么
 
-扩展名称等元数据可以按需覆盖，主机权限、`activeTab` 等仍由你显式声明。
+下面这个弹窗用 `chrome.storage.local` 保存设置，它的 Vite 配置里没有 `manifest` 选项。
+
+```ts
+// vite.config.ts
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import chromeExtension from '@vite-react-chrome-extension/plugin'
+
+export default defineConfig({
+  base: './',
+  plugins: [react(), chromeExtension()],
+})
+```
+
+```ts
+// modules/popup/index.tsx
+function saveTheme() {
+  return chrome.storage.local.set({ theme: 'dark' })
+}
+```
+
+构建后得到这份 `dist/manifest.json`。
+
+```json
+{
+  "manifest_version": 3,
+  "name": "Vite React Chrome Extension",
+  "version": "0.1.0",
+  "description": "A Chrome extension built with Vite and React.",
+  "action": {
+    "default_popup": "modules/popup/index.html"
+  },
+  "permissions": ["storage"]
+}
+```
+
+`default_popup` 来自 `modules/popup/index.html`，`storage` 来自 `chrome.storage.local`。页面和脚本变多以后，构建还会填写下面这些字段。
+
+| Manifest 字段 | 构建依据 |
+| --- | --- |
+| `action.default_popup`、`options_ui`、`side_panel`、`devtools_page` | `modules/` 下各页面的 `index.html`。删掉 `modules/options`，`options_ui` 也会随之消失 |
+| `background` | `defineBackground('src/background.ts')` 指定的 worker 源码 |
+| `permissions` | 代码里的 `chrome.*` API 调用，例如 `chrome.scripting` 对应 `scripting` |
+| `content_scripts` 的 `js` 和 `css` | 你写的 `.ts`、`.css` 源文件路径，构建后换成产物路径 |
+
+名称、版本、图标和主机权限写在 `manifest` 选项里，内容脚本的匹配规则也由你决定。`activeTab` 和 `nativeMessaging` 需要自己声明。有侧栏页面但代码没有调用 `chrome.sidePanel` 时，同样要声明 `sidePanel`。你写的值会覆盖生成结果，显式权限会与推导出的权限合并。想知道某个权限来自哪段代码，可以[用 Doctor 查看来源](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/guide/#permissions)。
+
+脚手架生成 React + TypeScript 项目。构建插件可单独安装，支持 Vite 5、6、7，目标是 Chrome Manifest V3。目前没有 Firefox 构建目标，扩展页面刷新时会重置页面状态。
 
 ## 快速开始
 
@@ -34,32 +80,6 @@ pnpm exec chrome-extension-doctor --dist dist --json
 ```
 
 如果 pnpm 项目在 `vite.config.ts` 报 `chunk` 或 `asset` 隐式 `any`，尝试 `pnpm exec tsc --noEmit --preserveSymlinks false`。若通过，将 `tsconfig.json` 的 `compilerOptions.preserveSymlinks` 改为 `false` 再构建。
-
-## 只在用户点击时注入脚本
-
-比如做一个阅读模式，用户点击工具栏图标后才执行 `reader.ts`。在 worker 里直接写源码路径即可。
-
-```ts
-// src/background.ts
-chrome.action.onClicked.addListener(async ({ id: tabId }) => {
-  if (tabId == null) return
-  await chrome.scripting.executeScript({
-    target: { tabId },
-    files: ['./reader.ts'],
-  })
-})
-```
-
-插件从这次调用找到 `src/reader.ts`，生成 `dist/scripts/reader.js`，再把 worker 中的路径改为 `scripts/reader.js`。无需特殊导入后缀，也不用把同一个文件再写进 Vite 入口表。
-
-| 接下来要做什么 | 怎么做 |
-| --- | --- |
-| 让图标触发注入 | 在 `manifest` 中声明 `activeTab` 和 `action`，移除默认弹窗。见[完整阅读模式示例](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/guide/#install) |
-| 只在指定网站运行 | 用 `registerContentScripts` 注册，手动声明主机权限。路径由运行时决定时，用 `contentScripts.dynamic` 显式声明候选文件 |
-| 查出谁用了 `scripting` 权限 | 在 Doctor 的 `permissions.inferred` 中查看源文件和 API 名称 |
-| 改网页里的浮窗并保留草稿 | 为静态内容脚本开启 HMR，配合 `defineContentScript` 管理清理和数据保留。动态入口改动会重载扩展 |
-
-脚手架生成 React + TypeScript 项目。构建插件可单独安装，支持 Vite 5、6、7，目标是 Chrome Manifest V3。目前没有 Firefox 构建目标，扩展页面刷新时会重置页面状态。
 
 ## 创建模板
 
@@ -117,6 +137,8 @@ export default defineConfig({
   ],
 })
 ```
+
+这份配置对应下文[动态 content script](#动态-content-script)里的点击注入示例。
 
 插件默认发现 `modules/*/index.html`：
 
@@ -239,13 +261,29 @@ HMR 开发产物增加注入所需 `scripting` 与匹配 host 权限，使用扩
 
 ## 动态 content script
 
-由 background 在运行时用 `chrome.scripting` 注入的脚本不在 `manifest.content_scripts` 里。插件会用 Babel 扫描项目模块，自动收集这些调用里的静态路径并把字面量改写成产物路径，**不需要导入任何插件 API，也不需要维护入口清单**：
+由 background 在运行时用 `chrome.scripting` 注入的脚本不在 `manifest.content_scripts` 里。插件会用 Babel 扫描项目模块，自动收集这些调用里的静态路径并把字面量改写成产物路径。不需要导入插件 API、添加特殊导入后缀，也不需要维护入口清单。
+
+比如做一个阅读模式，用户点击工具栏图标后才执行 `reader.ts`。在 worker 里直接写源码路径即可。
 
 ```ts
-// background.ts
+// src/background.ts
+chrome.action.onClicked.addListener(async ({ id: tabId }) => {
+  if (tabId == null) return
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    files: ['./reader.ts'],
+  })
+})
+```
+
+插件从这次调用找到 `src/reader.ts`，生成 `dist/scripts/reader.js`，再把 worker 中的路径改为 `scripts/reader.js`。`scripting` 权限会自动推导，`scripts/reader.js` 也会加入 `web_accessible_resources`。`action.onClicked` 只在扩展没有弹窗时触发。在 `manifest` 中声明 `activeTab` 和 `action`，项目里有 `modules/popup` 时先删掉它。完整步骤见[阅读模式示例](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/guide/#install)。
+
+只在指定网站运行时，改用 `registerContentScripts` 注册，并在 `manifest` 里声明对应的主机权限。
+
+```ts
+// modules/background/background.ts
 const script = { js: ['../scripts/highlight.ts'], css: ['../scripts/highlight.css'] }
 await chrome.scripting.registerContentScripts([{ id: 'highlight', matches: ['https://example.com/*'], js: script.js, css: script.css }])
-chrome.scripting.executeScript({ target: { tabId }, files: ['../scripts/reader.ts'] })
 ```
 
 - 收集 `executeScript({ files })`、`insertCSS({ files })`、`registerContentScripts([{ js, css }])`（含 `browser.scripting.*`）；同一模块内的变量和 `script.js` 这类属性访问会被解析。

@@ -4,7 +4,8 @@
 
 | 场景 | 操作 | 应看到的结果 |
 | --- | --- | --- |
-| 项目定位 | 查看中英文首页、页面描述、根目录和两个包的 README | 首页和仓库简介说明 Vite、React、TypeScript 与减少手写 Manifest 配置的关系，列出模板、页面发现、权限推导和脚本路径处理。模板和插件各自说明用途 |
+| 项目定位 | 查看中英文首页、页面描述、根目录和两个包的 README | 中英文首页标题与根目录和两个包的 README 以 `Write less manifest.` 为标语。首页和各 README 说明 Vite、React、TypeScript 与减少手写 Manifest 配置的关系，列出模板、页面发现、权限推导和脚本路径处理。模板和插件各自说明用途 |
+| README 结构 | 阅读中英文根目录 README 的开头和动态 content script 章节 | 标语和简介之后的第一个章节用不传 `manifest` 选项的弹窗展示生成的 `manifest.json`，列出构建填写的字段和仍需手写的配置。点击图标注入阅读模式的示例位于动态 content script 章节，并说明推导出的 `scripting` 和加入 `web_accessible_resources` 的脚本 |
 | 首页 | 从创建项目读到页面示例，再切换构建示例 | 创建命令和页面目录如何影响 Manifest 出现在脚本示例之前。`executeScript`、`registerContentScripts` 和权限示例分别展示输入和对应产物，键盘可切换 |
 | 页面示例 | 在新生成的项目中分别保留和移除 `modules/options` 后构建 | 默认配置下，前者的 `options_ui.page` 指向 `modules/options/index.html`，后者没有 `options_ui`。显式权限仍由开发者维护 |
 | 权限示例 | 构建一个调用 `chrome.storage.local` 的最小弹窗，不配置 `manifest.permissions` | 输出 Manifest 包含 `storage`，Doctor 将其标为推导权限。文档说明 `activeTab`、主机权限等仍需显式声明 |

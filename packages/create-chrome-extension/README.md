@@ -1,8 +1,10 @@
 # @vite-react-chrome-extension/template
 
+**Write less manifest.**
+
 Start a Chrome MV3 extension with Vite, React and TypeScript. The template includes extension pages, a background worker and Chrome API types. Keep the modules you need and let the included plugin generate Manifest entries and infer common API permissions.
 
-[Create a project](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#quick-start) · [Build a reader mode](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#install)
+[Create a project](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#quick-start) · [See what the build writes](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/features/#manifest)
 
 [English](#english) · [简体中文](#简体中文)
 

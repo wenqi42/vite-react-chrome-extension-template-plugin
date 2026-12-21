@@ -543,7 +543,12 @@ main {
 }
 
 .home-intro h1 {
+  margin-top: 0.9rem;
   font-size: 3rem;
+}
+
+.home-intro .eyebrow {
+  font-size: 0.8rem;
 }
 
 .home-intro .home-description {
