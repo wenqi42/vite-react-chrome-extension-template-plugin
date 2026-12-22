@@ -1,4 +1,5 @@
 import { createCommand } from './home'
+import { repoBranch, repoUrl } from '../i18n'
 import type { DocsContent, Lang } from './types'
 
 const projectTree = `my-extension/
@@ -95,6 +96,25 @@ void defineContentScript('notes', ({ data, onDispose }) => {
 
 const doctor = 'pnpm exec chrome-extension-doctor --dist dist --json'
 
+const migratedConfig = `import { defineConfig } from 'vite'
+import chromeExtension from '@vite-react-chrome-extension/plugin'
+
+export default defineConfig({
+  base: './',
+  plugins: [
+    chromeExtension({
+      tailwind: false,
+      manifest: {
+        content_scripts: [{
+          matches: ['https://example.com/*'],
+          js: ['src/reader.ts'],
+          run_at: 'document_idle',
+        }],
+      },
+    }),
+  ],
+})`
+
 function buildGuide(lang: Lang): DocsContent {
   const t = (zh: string, en: string) => lang === 'zh' ? zh : en
   return {
@@ -124,6 +144,7 @@ function buildGuide(lang: Lang): DocsContent {
         id: 'install', code: '02', title: t('接入已有 Vite 项目', 'Add to a Vite project'),
         summary: t('做一个阅读模式扩展。用户点击工具栏图标后，扩展把当前网页的正文宽度限制为 `70ch`。这个例子只用原生 DOM。', 'Build a reader mode that limits the body of the current page to `70ch` when you click the toolbar icon. The example uses plain DOM APIs.'),
         blocks: [
+          { kind: 'text', text: t('已安装 0.1.x 的项目请看[升级到 v0.2.0](#upgrade-0-2)，可以保留已有的脚本路径。', 'Already on 0.1.x? Follow [Upgrading to v0.2.0](#upgrade-0-2) to keep your existing script paths.') },
           { kind: 'commands', lines: ['pnpm add -D @vite-react-chrome-extension/plugin @types/chrome'] },
           { kind: 'text', text: t('把 `chromeExtension()` 加到现有插件列表，保留项目已有的框架插件。下面是最小配置。若 `tsconfig.json` 已限制 `compilerOptions.types`，把 `chrome` 加进去。', 'Add `chromeExtension()` alongside your existing framework plugins. Here is the minimal config. If you restrict `compilerOptions.types` in `tsconfig.json`, include `chrome`.') },
           { kind: 'code', filename: 'vite.config.ts', code: readerConfig },
@@ -252,7 +273,24 @@ function buildGuide(lang: Lang): DocsContent {
         ],
       },
       {
-        id: 'faq', code: '11', title: t('排查问题', 'Troubleshooting'),
+        id: 'upgrade-0-2', code: '11', title: t('升级到 v0.2.0', 'Upgrading to v0.2.0'),
+        summary: t('旧版顶层 `contentScripts` 数组会导致构建失败。把数组移到现有的 `manifest.content_scripts`，保留原来的路径、匹配范围和注入时机。', 'A top-level `contentScripts` array now fails the build. Move it into your existing `manifest.content_scripts` and keep the paths, matches and injection timing.'),
+        blocks: [
+          { kind: 'commands', lines: ['pnpm add -D @vite-react-chrome-extension/plugin@0.2.0'] },
+          { kind: 'text', text: t('旧模板若声明了两次插件，在 `devDependencies` 留一份即可。下面的最小示例沿用 `src/reader.ts`，无需移动文件。', 'If your template listed the plugin twice, keep one copy in `devDependencies`. This minimal example keeps the script at `src/reader.ts`.') },
+          { kind: 'code', filename: 'vite.config.ts', code: migratedConfig },
+          { kind: 'list', items: [
+            t('需要为不同网站指定不同脚本时，沿用上面的写法。`standalone`、`hmr`、`dynamic` 仍是顶层 `contentScripts` 对象的选项。', 'Use the explicit list for different scripts on different sites. Keep `standalone`, `hmr` and `dynamic` on the top-level `contentScripts` object.'),
+            t('省略列表或传 `[]` 都会扫描 `modules/contentScripts/`。默认匹配 HTTP 和 HTTPS 网站，匹配网站能访问目录里的独立资源。', 'Omitting the list or passing `[]` scans `modules/contentScripts/`. HTTP and HTTPS sites match by default and can access loose files in the directory.'),
+            t('非空 `allResourceMatch` 会覆盖全部静态脚本和按网站授权的资源分组，包括手写规则。仅按扩展 ID 授权的分组、主机权限和运行时注册规则不变。', 'A non-empty `allResourceMatch` overrides every static script and site-based resource group, including handwritten rules. Extension-ID-only groups, host permissions and runtime registrations stay unchanged.'),
+          ] },
+          { kind: 'commands', lines: ['pnpm exec vite build', doctor] },
+          { kind: 'text', text: t('确认 `dist/manifest.json` 里的 `content_scripts` 和 `web_accessible_resources` 只匹配预期网站。重新加载扩展，在目标网站和其他网站各试一次。', 'Check `content_scripts` and `web_accessible_resources` in `dist/manifest.json`. Reload the extension and test both a matching and an unrelated site.') },
+          { kind: 'text', text: t(`[v0.2.0 发布说明与阅读按钮示例](${repoUrl}/blob/${repoBranch}/docs/releases/v0.2.0.zh-CN.md)`, `[v0.2.0 release notes and reader button example](${repoUrl}/blob/${repoBranch}/docs/releases/v0.2.0.md)`) },
+        ],
+      },
+      {
+        id: 'faq', code: '12', title: t('排查问题', 'Troubleshooting'),
         summary: t('先看构建产物，再检查 Chrome 加载的是哪个目录。', 'Start with the files on disk and confirm which directory Chrome loaded.'),
         blocks: [
           { kind: 'table', head: [t('现象', 'Symptom'), t('检查项', 'What to check')], rows: [

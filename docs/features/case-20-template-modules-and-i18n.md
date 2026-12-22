@@ -11,7 +11,9 @@
 - `pnpm run build` 后运行 `pnpm run doctor`，等同于 `pnpm exec chrome-extension-doctor --dist dist --json`。静态检查通过后仍需在 Chrome 验证交互，见[模板 Doctor 验收](../spec/acceptance/template-doctor.md)。
 - `public/_locales/en/messages.json` 与 `public/_locales/zh_CN/messages.json`。
 
-页面由插件的 `modules/*/index.html` 约定发现，Manifest 自动声明 `action.default_popup`、`options_ui.page`、`side_panel.default_path` 和 `devtools_page`；模板 Manifest 声明 `sidePanel` 权限。删除某个模块目录即可移除对应入口。
+页面由插件的 `modules/*/index.html` 约定发现，Manifest 自动声明 `action.default_popup`、`options_ui.page`、`side_panel.default_path` 和 `devtools_page`。删除模块目录后，对应入口随之移除。模板显式声明的 `tabs` 和 `sidePanel` 仍会保留，请在 `vite.config.ts` 中移除不需要的权限。
+
+v0.2.0 模板只在 `devDependencies` 中声明一次构建插件，版本与生成器一致。旧项目无需重新生成，按[升级说明](../releases/v0.2.0.zh-CN.md)调整依赖和脚本配置即可。
 
 ## CLI 创建
 

@@ -10,6 +10,8 @@ Build Chrome MV3 extensions in an existing Vite project. The plugin discovers pa
 
 ## English
 
+**[Upgrading to v0.2.0](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#upgrade-0-2)** · Move any top-level `contentScripts` array into `manifest.content_scripts`. An empty list enables directory discovery. Review `modules/contentScripts/` before building.
+
 ### Requirements
 
 - Node.js 18 or newer.
@@ -135,7 +137,7 @@ chromeExtension({
 })
 ```
 
-Dynamic entries are listed in `chrome-extension-dynamic-scripts.json` and join `web_accessible_resources`; they are never written to `manifest.content_scripts`. Matches, host permissions and registration timing stay in user code, and dynamic registrations must be recreated after an extension reload or update. Use `defineDynamicResource()` for a WAR group that contains the `<dynamic_resource>` placeholder.
+Dynamic entries are listed in `chrome-extension-dynamic-scripts.json` and join `web_accessible_resources`. They stay out of `manifest.content_scripts`. Your code controls matches, host permissions and registration timing. Use `insertCSS()` alongside `executeScript()` or pass `css` when registering a script. Use `defineDynamicResource()` for a WAR group containing the `<dynamic_resource>` placeholder.
 
 ### Options
 
@@ -143,12 +145,12 @@ Dynamic entries are listed in `chrome-extension-dynamic-scripts.json` and join `
 | --- | --- | --- | --- |
 | `manifest` | object, Promise or `(env) => manifest` | `{}` | Final Manifest layer and source-entry discovery input. |
 | `pages` | `Record<string, string>` or `false` | discovered `modules/*/index.html` | Explicit HTML page entries, or disable discovery. |
-| `pageRoot` | string | `'modules'` | Directory used for automatic page discovery. |
+| `pageRoot` | string | `'modules'` | HTML page discovery only. The content script directory stays at `modules/contentScripts/`. |
 | `popup` | string | — | Shortcut for `action.default_popup`. |
 | `background` | string or `BackgroundBuildOptions` | — | Existing output path or a source entry from `defineBackground()`. |
 | `contentScripts` | `{ standalone?: boolean; hmr?: boolean; dynamic?: true \| string[] \| Record<string, string> }` | — | Build settings only. `dynamic: true` keeps automatic collection. A list or map adds runtime entries. |
 | `allResourceMatch` | `string[]` | `[]` | Override site matches for static scripts and web-accessible resources. |
-| `autoPermissions` | boolean | `true` | Infer permissions from Chrome API usage with Babel AST. |
+| `autoPermissions` | boolean | `true` | Infer permissions from API references and add `sidePanel` for `manifest.side_panel`. |
 | `tailwind` | boolean | `true` | Compile Tailwind CSS 4 in dev and build. |
 | `assetFileNames` | string | project `output.assetFileNames`, then `assets/css/[name][extname]` | Rollup asset naming for generated assets. |
 | `liveReload` | boolean | `true` in dev | Build to a staging directory and reload the extension after successful writes. |
@@ -224,7 +226,7 @@ The plugin uses esbuild to bundle standalone content scripts. The entry runs syn
 - Chrome Manifest V3 only; Firefox is not supported.
 - Manifest validation covers common fields and local references, not the full Chrome schema.
 - Host permissions, `activeTab` and context-dependent permissions are not inferred.
-- Runtime `registerContentScripts` registrations and already-injected content-script instances do not survive an extension reload or update.
+- After reloading or updating the extension, use `chrome.scripting.getRegisteredContentScripts()` to check existing IDs and register missing ones. Refresh open host pages to run the updated scripts.
 - Extension pages do not get state-preserving HMR.
 - SVG references in `manifest.icons` or `action.default_icon` produce a build warning because Chrome silently replaces them with a generated letter icon.
 
@@ -235,6 +237,8 @@ More details and examples: [documentation site](https://wenqi42.github.io/vite-r
 给已有的 Vite 项目加上 Chrome MV3 扩展构建。插件会发现页面入口、推导常用 API 权限，并将脚本源码路径改为产物路径，减少需要手写的 Manifest 配置。
 
 完整指南和示例见在线文档站点：[wenqi42.github.io/vite-react-chrome-extension-template-plugin](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/)。
+
+**[升级到 v0.2.0](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/guide/#upgrade-0-2)** · 请把顶层 `contentScripts` 数组移到 `manifest.content_scripts`。空数组会开启目录扫描，构建前请检查 `modules/contentScripts/` 里的文件。
 
 ### 环境要求
 
@@ -363,7 +367,7 @@ chromeExtension({
 })
 ```
 
-动态入口会记录在 `chrome-extension-dynamic-scripts.json` 并加入 `web_accessible_resources`，不会写入 `manifest.content_scripts`。匹配规则、host 权限和注册时机仍由用户代码维护；扩展 reload 或更新后需要重新注册。`defineDynamicResource()` 可以声明包含 `<dynamic_resource>` 占位符的 WAR 分组。
+动态入口会记录在 `chrome-extension-dynamic-scripts.json` 并加入 `web_accessible_resources`，不会写入 `manifest.content_scripts`。匹配规则、主机权限和注册时机由你的代码决定。使用 `executeScript()` 时请用 `insertCSS()` 注入样式，或在注册脚本时传入 `css`。`defineDynamicResource()` 可以声明包含 `<dynamic_resource>` 占位符的 WAR 分组。
 
 ### 配置项
 
@@ -371,12 +375,12 @@ chromeExtension({
 | --- | --- | --- | --- |
 | `manifest` | object、Promise 或 `(env) => manifest` | `{}` | 最终 Manifest 层，同时用于发现源码入口。 |
 | `pages` | `Record<string, string>` 或 `false` | 自动发现 `modules/*/index.html` | 显式页面入口，或关闭自动发现。 |
-| `pageRoot` | string | `'modules'` | 自动发现页面使用的目录。 |
+| `pageRoot` | string | `'modules'` | 只影响 HTML 页面发现。内容脚本目录固定为 `modules/contentScripts/`。 |
 | `popup` | string | — | `action.default_popup` 的快捷写法。 |
 | `background` | string 或 `BackgroundBuildOptions` | — | 已有产物路径，或 `defineBackground()` 返回的源码入口。 |
 | `contentScripts` | `{ standalone?: boolean; hmr?: boolean; dynamic?: true \| string[] \| Record<string, string> }` | — | 只接受构建选项。`dynamic: true` 沿用默认自动收集，数组或对象用于补充运行时入口。 |
 | `allResourceMatch` | `string[]` | `[]` | 统一覆盖静态脚本和网页可访问资源的网站匹配范围。 |
-| `autoPermissions` | boolean | `true` | 使用 Babel AST 根据 Chrome API 调用推导权限。 |
+| `autoPermissions` | boolean | `true` | 根据 API 引用推导权限，声明 `manifest.side_panel` 时补上 `sidePanel`。 |
 | `tailwind` | boolean | `true` | 在 dev 和 build 中编译 Tailwind CSS 4。 |
 | `assetFileNames` | string | 项目 `output.assetFileNames`，其次 `assets/css/[name][extname]` | 生成资源的 Rollup 命名规则。 |
 | `liveReload` | boolean | dev 下为 `true` | 构建到暂存目录，成功后 reload 扩展。 |
@@ -452,7 +456,7 @@ pnpm exec chrome-extension-doctor --cdp http://localhost:9222 --extension-id <id
 - 仅支持 Chrome Manifest V3，不支持 Firefox。
 - Manifest 校验覆盖常见字段和本地引用，不是完整的 Chrome schema 校验。
 - host 权限、`activeTab` 和依赖上下文的权限不会自动推导。
-- 扩展 reload 或更新后，运行时 `registerContentScripts` 注册和已经注入的 content script 实例不会被保留。
+- 重载或更新扩展后，先用 `chrome.scripting.getRegisteredContentScripts()` 查询已有 ID，再补齐缺失的注册。刷新已打开的宿主页面，让新版脚本生效。
 - 扩展页面不支持保留状态的 HMR。
 - `manifest.icons` 或 `action.default_icon` 引用 `.svg` 时会产生构建 warning，因为 Chrome 会静默替换为生成的字母图标。
 

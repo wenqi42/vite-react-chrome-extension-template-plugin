@@ -2,6 +2,14 @@
 
 本文档说明当前库提供的能力、公开边界和后续方向。它面向使用者和维护者，不记录实现过程。
 
+## v0.2.0
+
+本版把内容脚本入口、样式和资源的配置放到同一条构建流程里。项目只需指定脚本在哪些网站运行。入口仍然同步执行，独立模块按需加载，共用状态的懒加载模块在首次调用时初始化。
+
+- 从旧项目升级时，先看[发布说明与迁移示例](releases/v0.2.0.zh-CN.md)，再核对[匹配范围与资源授权](features/case-04-web-accessible-resources.md)。
+- 新项目从[模板目录](features/case-20-template-modules-and-i18n.md)开始。运行 `pnpm run build` 和 `pnpm run doctor` 后，在 Chrome 里验证注入与交互。
+- 验收范围见 [v0.2.0 升级检查](acceptance-matrix.md#v020-升级检查)。
+
 ## 产品组成
 
 | 模块 | 能力 |
@@ -18,7 +26,7 @@
 - `modules/*/index.html` 页面发现，以及 popup/options/sidepanel/devtools 映射。
 - `defineBackground` 稳定编译 background 输出；字符串路径和 `public/background.js` 仍兼容。
 - `modules/contentScripts/` 递归发现静态脚本和资源，手写非空 `manifest.content_scripts` 时只使用声明的入口。`allResourceMatch` 统一设置静态脚本与网站资源的匹配范围。
-- 内容脚本源码编译为独立 IIFE，导入的样式随脚本注入，支持引入图片和用 `import()` 按需加载模块。
+- 内容脚本源码编译为独立 IIFE。静态入口导入的样式随脚本注入，运行时注入由调用方指定 CSS。图片和独立 `import()` 模块按入口收集。
 - CSS、静态资源和动态 chunk 的 WAR 自动收集与用户配置合并。
 - `defineDynamicResource` 动态资源占位符。
 - Babel AST 权限推导、显式权限合并、未知 namespace warning 和 `autoPermissions: false`；映射覆盖全部已文档化 namespace，空数组表示已确认无需权限，并可用浏览器套件 `permission-map` 在 Playwright Chromium 中交叉验证。

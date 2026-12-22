@@ -8,6 +8,8 @@
 
 [在线示例与文档](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/) · [接入已有项目](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/guide/#install) · [React 示例](examples/basic-extension) · [原生 DOM 示例](examples/vanilla-extension)
 
+**[v0.2.0 发布说明与迁移示例](docs/releases/v0.2.0.zh-CN.md)** · 静态脚本可以直接放进 `modules/contentScripts/`。旧项目请把 `contentScripts` 数组移到 `manifest.content_scripts`。
+
 ## 构建替你写了什么
 
 下面这个弹窗用 `chrome.storage.local` 保存设置，它的 Vite 配置里没有 `manifest` 选项。
@@ -54,10 +56,12 @@ function saveTheme() {
 | `icons`、`action.default_icon` | `public/icon/` 里 `icon-16.png`、`icon-128.png` 这类文件。扩展有 `action` 时才写 `default_icon` |
 | `background` | `defineBackground('src/background.ts')` 指定的 worker 源码 |
 | `permissions` | 代码里的 `chrome.*` API 调用，例如 `chrome.scripting` 对应 `scripting`。有侧栏页面时还会补上 `sidePanel` |
-| `content_scripts` 的 `js` 和 `css` | 你写的 `.ts`、`.css` 源文件路径，以及脚本里 `import` 的 CSS，构建后换成产物路径 |
+| `content_scripts` 的 `js` 和 `css` | `modules/contentScripts/` 里的入口或手写的 `manifest.content_scripts` 列表。脚本导入的 CSS 追加在手写样式之后 |
 | `web_accessible_resources` | 内容脚本运行时要从扩展请求的文件，包括引入的图片、样式里的背景图，以及 `import()` 单独加载的模块和它的依赖 |
 
-名称、版本和主机权限写在 `manifest` 选项里，内容脚本的匹配规则也由你决定。`activeTab` 和 `nativeMessaging` 需要自己声明。你写的值会覆盖生成结果。手写了 `icons` 或 `action.default_icon` 时，对应字段完全按你写的输出。显式权限会与推导出的权限合并。想知道某个权限来自哪段代码，可以[用 Doctor 查看来源](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/guide/#permissions)。
+扩展名称、版本和主机权限写在 `manifest` 里。`activeTab` 和 `nativeMessaging` 需要自己声明。显式权限会与推导出的权限合并，可以[用 Doctor 查看权限来源](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/guide/#permissions)。
+
+静态脚本默认匹配所有 HTTP 和 HTTPS 网站。用 `allResourceMatch` 统一指定网站，或在 `manifest.content_scripts` 里逐条配置。发布前请[检查匹配范围](#内容脚本放在哪里)。
 
 脚手架生成 React + TypeScript 项目。构建插件可单独安装，支持 Vite 5、6、7，目标是 Chrome Manifest V3。目前没有 Firefox 构建目标，扩展页面刷新时会重置页面状态。
 
@@ -343,7 +347,9 @@ await chrome.scripting.registerContentScripts([{ id: 'highlight', matches: ['htt
 chromeExtension({ contentScripts: { dynamic: ['modules/scripts/highlight.ts'] } })   // 或 { marker: 'modules/scripts/highlight.ts' }
 ```
 
-两种方式产出的文件都会进入 `web_accessible_resources`（默认分组匹配 `http://*/*` 与 `https://*/*`），并记录在 `chrome-extension-dynamic-scripts.json`。动态脚本不写入 `manifest.content_scripts`；匹配规则、host 权限和注册时机由用户代码决定，扩展 reload 或更新后需要重新注册。动态入口变化在 `vite dev` 下触发完整扩展 reload，不参与原地 HMR。详见 [动态 content script 构建](docs/features/case-19-dynamic-content-scripts.md)。
+两种方式产出的文件都会进入 `web_accessible_resources`（默认匹配 HTTP 和 HTTPS），并记录在 `chrome-extension-dynamic-scripts.json`。动态入口不会写入 `manifest.content_scripts`。匹配规则、主机权限和注册时机由你的代码决定。
+
+`executeScript()` 只注入 JavaScript。样式请用 `insertCSS()` 注入，或在 `registerContentScripts()` 中同时传入 `js` 和 `css`。修改动态入口会在 `vite dev` 下触发整扩展重载。重载或更新后，先用 `chrome.scripting.getRegisteredContentScripts()` 查询已有 ID，再补齐缺失的注册。详见[动态内容脚本构建](docs/features/case-19-dynamic-content-scripts.md)。
 
 ## 贡献者本地验证
 

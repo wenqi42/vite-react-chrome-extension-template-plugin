@@ -84,7 +84,7 @@ export const home = {
     defaults: [
       ['pages', '页面和图标跟着文件走', '保留 `modules/options/`，构建时就会生成 `options_ui`，移除目录后它也会消失。`public/icon/icon-16.png` 这类文件会写进 `icons`。'],
       ['manifest', '常用 API 权限从代码推导', '弹窗用 `chrome.storage.local` 保存设置时，可以省略 `manifest.permissions`，构建会补上 `storage`。有侧栏页面时还会补上 `sidePanel`。主机权限、`activeTab` 等仍需显式声明。'],
-      ['dynamic', '用源码路径引用脚本', '声明内容脚本或按需注入时，直接写 `./reader.ts`。插件会打包能静态解析的入口，把引用改成实际的 `.js` 路径。内容脚本 import 的 CSS 会写进 Manifest。'],
+      ['content', '按目录注入内容脚本', '把 `reader.ts` 放进 `modules/contentScripts/`，在脚本里导入 CSS。用 `allResourceMatch` 一次指定脚本和资源适用的网站。'],
     ],
     next: '接下来想做什么？',
     topics: [
@@ -117,7 +117,7 @@ export const home = {
     defaults: [
       ['pages', 'Pages and icons follow your files', 'Keep `modules/options/` and the build adds `options_ui`. Remove the folder and it disappears. Files such as `public/icon/icon-16.png` go into `icons`.'],
       ['manifest', 'API permissions come from your code', 'If your popup saves settings with `chrome.storage.local`, you can omit `manifest.permissions`. The build adds `storage`, and a side panel page adds `sidePanel`. Declare host permissions and grants such as `activeTab` yourself.'],
-      ['dynamic', 'Reference scripts by source path', 'Use `./reader.ts` in a content script declaration or an injection call. The build bundles statically resolvable entries and rewrites references to the emitted `.js` paths. CSS imported by content scripts goes into the manifest.'],
+      ['content', 'Add a content script by folder', 'Put `reader.ts` in `modules/contentScripts/` and import its CSS. Set `allResourceMatch` once for the script and the files it loads.'],
     ],
     next: 'What are you building?',
     topics: [

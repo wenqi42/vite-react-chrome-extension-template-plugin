@@ -8,6 +8,8 @@ A Vite starter for Chrome extensions with a React and TypeScript template, autom
 
 [Docs and examples](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/) · [Existing Vite project](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#install) · [React example](examples/basic-extension) · [Plain DOM example](examples/vanilla-extension)
 
+**[v0.2.0 release notes and migration](docs/releases/v0.2.0.md)** · Put static scripts in `modules/contentScripts/` or move your old `contentScripts` array to `manifest.content_scripts`.
+
 ## What the build writes for you
 
 This popup saves a setting with `chrome.storage.local`. Its Vite config has no `manifest` option.
@@ -54,10 +56,12 @@ The build produces this `dist/manifest.json`.
 | `icons`, `action.default_icon` | Files such as `icon-16.png` and `icon-128.png` in `public/icon/`. `default_icon` is only added when the extension has an `action` |
 | `background` | The worker source passed to `defineBackground('src/background.ts')` |
 | `permissions` | `chrome.*` API calls in your code. For example, `chrome.scripting` adds `scripting`. A side panel page adds `sidePanel` |
-| `js` and `css` in `content_scripts` | The `.ts` and `.css` source paths you write and the CSS your scripts import, replaced with emitted paths |
+| `js` and `css` in `content_scripts` | Entries in `modules/contentScripts/` or an explicit list in `manifest.content_scripts`. The build appends imported CSS after any declared stylesheets |
 | `web_accessible_resources` | Files your content scripts request from the extension at runtime, such as imported images, background images in their CSS, and modules that `import()` loads as separate files together with their dependencies |
 
-Set the name, version and host permissions in the `manifest` option. You also write the match patterns for content scripts. Declare `activeTab` and `nativeMessaging` yourself. Your values override generated ones. If you write `icons` or `action.default_icon`, the build emits that field exactly as written. Explicit permissions merge with inferred ones. To find the code behind a permission, [check its source in Doctor](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#permissions).
+Set the extension name, version and host permissions in `manifest`. Declare `activeTab` and `nativeMessaging` yourself. Explicit permissions merge with inferred ones. Doctor can [show where each permission came from](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#permissions).
+
+Static scripts default to all HTTP and HTTPS sites. Use `allResourceMatch` for one shared scope or `manifest.content_scripts` for separate rules. [Check the matching rules](#where-to-put-content-scripts) before shipping.
 
 The starter generates a React and TypeScript project. The standalone plugin works with other frameworks and Vite 5, 6 or 7. It targets Chrome Manifest V3. There is no Firefox target, and extension page reloads reset page state.
 
@@ -343,7 +347,9 @@ await chrome.scripting.registerContentScripts([{ id: 'highlight', matches: ['htt
 chromeExtension({ contentScripts: { dynamic: ['modules/scripts/highlight.ts'] } })   // or { marker: 'modules/scripts/highlight.ts' }
 ```
 
-Files produced either way join `web_accessible_resources` (the default group matches `http://*/*` and `https://*/*`) and are recorded in `chrome-extension-dynamic-scripts.json`. Dynamic scripts are never written to `manifest.content_scripts`; matches, host permissions and registration timing stay in user code, and registrations must be recreated after an extension reload or update. Changing a dynamic entry in `vite dev` reloads the extension instead of updating in place. See [dynamic content scripts](docs/features/case-19-dynamic-content-scripts.md).
+Both paths add files to `web_accessible_resources` (HTTP and HTTPS by default) and record them in `chrome-extension-dynamic-scripts.json`. Dynamic entries stay out of `manifest.content_scripts`. Your code controls matches, host permissions and registration timing.
+
+`executeScript()` injects JavaScript only. Apply styles with `insertCSS()` or pass `css` alongside `js` to `registerContentScripts()`. Editing a dynamic entry in `vite dev` reloads the extension. After a reload or update, check `chrome.scripting.getRegisteredContentScripts()` and register missing IDs. See [dynamic content scripts](docs/features/case-19-dynamic-content-scripts.md).
 
 ## Test local packages
 

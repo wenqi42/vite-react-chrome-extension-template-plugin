@@ -27,6 +27,7 @@ chromeExtension({
 - `chrome-extension-dynamic-scripts.json` 记录 `{ version: 1, scripts: { [id]: { js, css } } }`；`css` 是入口导入的样式表。
 - 入口输出与其依赖文件（动态 chunk、静态资源、导入的 CSS）加入 `web_accessible_resources`，默认分组匹配 `http://*/*` 与 `https://*/*`。
 - 动态脚本不写入 `manifest.content_scripts`。
+- `executeScript({ files })` 只注入脚本。若入口导入了样式，使用映射中的 `css` 调用 `insertCSS`，或在注册时同时传 `js` 和 `css`。静态脚本才会把导入的样式自动追加到 `content_scripts[].css`。
 
 ## 原生调用收集（无需声明）
 
@@ -62,7 +63,7 @@ await chrome.scripting.registerContentScripts([{
 }])
 ```
 
-匹配规则、host 权限、`persistAcrossSessions` 和注册时机由用户代码决定。扩展 reload 或更新后注册会被清空，background 需要重新注册。插件不会自动写入 `scripting` 权限或 host 权限；`chrome.scripting.*` 的调用会由 AST 权限推导补上 `scripting`。
+匹配规则、主机权限、`persistAcrossSessions` 和注册时机由用户代码决定。扩展重载或更新后检查注册状态，按需重新注册。默认开启的权限推导会从 `chrome.scripting.*` 调用补上 `scripting`。单独列出 `contentScripts.dynamic` 不会触发这项推导。
 
 ## 限制
 

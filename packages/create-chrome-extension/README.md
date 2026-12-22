@@ -94,9 +94,11 @@ pnpm run format:check # when Prettier was selected
 ### Next steps
 
 - Edit `modules/<page>/index.tsx` for extension pages and `modules/background/background.ts` for the worker.
-- Add content scripts through the plugin `contentScripts` option or the Manifest.
-- Delete a page module directory to remove its entry from the Manifest.
+- Add a static script at `modules/contentScripts/reader.ts`. By default it runs on HTTP and HTTPS sites. Set `allResourceMatch` to narrow the scope or list entries in `manifest.content_scripts` for separate rules.
+- Delete a page module directory to remove its entry. Check explicit permissions in `vite.config.ts` too. The starter declares `tabs` and `sidePanel`.
 - Change page copy in `public/_locales/<locale>/messages.json`.
+
+Upgrading an older template? Keep one copy of the plugin in `devDependencies`. Run `pnpm exec chrome-extension-doctor --dist dist --json` after building if your project has no `doctor` script. See the [v0.2.0 upgrade guide](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#upgrade-0-2).
 
 ### Links
 
@@ -195,9 +197,11 @@ pnpm run format:check # 选中 Prettier 时存在
 ### 下一步
 
 - 扩展页面代码在 `modules/<page>/index.tsx`，worker 代码在 `modules/background/background.ts`。
-- 通过插件 `contentScripts` 选项或 Manifest 添加 content script。
-- 删除某个页面模块目录，会同时从 Manifest 移除对应入口。
+- 把静态脚本放在 `modules/contentScripts/reader.ts`，默认匹配 HTTP 和 HTTPS 网站。用 `allResourceMatch` 统一收窄范围，或在 `manifest.content_scripts` 中逐条指定。
+- 删除页面目录后，对应入口会从 Manifest 移除。模板在 `vite.config.ts` 里显式声明了 `tabs` 和 `sidePanel`，也请检查是否还需要这些权限。
 - 页面文案在 `public/_locales/<locale>/messages.json` 中修改。
+
+从旧模板升级时，插件只在 `devDependencies` 里留一份。项目中没有 `doctor` 脚本时，构建后运行 `pnpm exec chrome-extension-doctor --dist dist --json`。详见 [v0.2.0 升级指南](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/guide/#upgrade-0-2)。
 
 ### 相关链接
 

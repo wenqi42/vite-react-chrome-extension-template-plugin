@@ -43,7 +43,8 @@
   会给出字段定位错误。
 - 资源图收集不推断 host permission；host 权限仍须在 manifest 中显式声明。
 - 加入 WAR 只让资源可以被网页访问。内容脚本 `import` 的 CSS 由 CASE-03 写入 `content_scripts[].css` 后才会注入页面，WAR 中仍保留这些样式。
-- 自动分组照抄内容脚本的 `matches`。Chrome 目前只接受路径为 `/*` 的 WAR 匹配规则，`https://example.com/docs/*` 这类规则会让扩展加载失败，插件不改写它，由 Doctor 的 `WAR_MATCH_PATH` 警告提示。
+- 自动分组沿用最终的 `matches`。若只在文档页运行脚本，可设置 `matches: ['https://example.com/*']` 和 `include_globs: ['https://example.com/docs/*']`。这只缩小脚本注入范围，资源仍对整个网站可见。
+- 将 `https://example.com/docs/*` 直接写到网站资源匹配规则会触发 `WAR_MATCH_PATH`。插件保留路径，Doctor 只给出警告，即使 `ok: true`，Chrome 也可能拒绝加载扩展。
 - JS 里直接写的 `public/` 路径无法从构建图得知，需要用户自己声明。
 - 只有静态 build 通过不代表 host 页面可加载，必须在 unpacked extension 中用
   Playwright Chromium/CDP 检查网络请求和页面控制台。

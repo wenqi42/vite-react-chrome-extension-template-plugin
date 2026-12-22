@@ -29,7 +29,9 @@ chromeExtension({
 和内容脚本共用模块的懒加载模块会并进内容脚本文件，调用 `import()` 时才执行。图片、背景图和
 懒加载模块的完整契约见 [CASE-22](case-22-content-script-assets.md)。
 
-静态脚本只在 `manifest.content_scripts` 中声明。旧版 `contentScripts: [...]` 会提示迁移。传入
+v0.2.0 移除了 `contentScripts: [...]`，继续使用会导致构建失败。把原数组移入
+`manifest.content_scripts` 即可保留原来的 `matches`、`run_at`、`world` 和 frame 设置。
+已有 `manifest` 对象时请合并到该对象里。详见[迁移示例](../releases/v0.2.0.zh-CN.md)。传入
 `contentScripts: { standalone: false }` 可以关闭源码入口的 IIFE 转换，适用于项目已
 自行产出 Chrome 兼容脚本的场景。插件不会把不存在的源码路径伪装成已编译产物。
 
@@ -40,6 +42,8 @@ chromeExtension({
 `allResourceMatch: ['https://example.com/*']` 优先于所有静态条目和按网站匹配的 WAR。省略或传 `[]` 沿用各自的 `matches`，未指定时默认 HTTP 和 HTTPS。配置范围不会替代主机权限或运行时注册参数。
 
 `type: "module"` 用于后台 worker。内容脚本源码可以静态导入，构建产物仍按经典脚本注入。详见[目录约定验收](../spec/acceptance/content-script-conventions.md)。
+
+`pageRoot` 和 `pages: false` 只控制 HTML 页面发现。想停用目录里的某个脚本，可将它移出 `modules/contentScripts/`，或显式列出仍需注入的入口。该目录内的独立资源会对匹配网站开放。
 
 ## 生成产物和错误边界
 

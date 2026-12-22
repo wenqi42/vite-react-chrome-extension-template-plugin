@@ -48,6 +48,8 @@ Choose one skill for the task instead of loading both: `chrome-extension-plugin`
 
 The skill content describes the behavior of the `@vite-react-chrome-extension/plugin` and `@vite-react-chrome-extension/template` releases in the same repository. Keep the skills package version aligned with the packages you actually use.
 
+For [v0.2.0](https://github.com/wenqi42/vite-react-chrome-extension-template-plugin/blob/master/docs/releases/v0.2.0.md), refresh any copied `SKILL.md` files too. Static entries belong in `modules/contentScripts/` or `manifest.content_scripts`. The `contentScripts` object holds build options.
+
 ### Links
 
 - [Documentation site](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/)
@@ -100,6 +102,8 @@ cp -R node_modules/@vite-react-chrome-extension/skills/chrome-extension-plugin .
 ### 版本
 
 Skill 内容描述同一仓库中 `@vite-react-chrome-extension/plugin` 和 `@vite-react-chrome-extension/template` 对应版本的行为。使用时应让 skills 包的版本与实际安装的插件、模板版本保持一致。
+
+升级到 [v0.2.0](https://github.com/wenqi42/vite-react-chrome-extension-template-plugin/blob/master/docs/releases/v0.2.0.zh-CN.md) 后，请同步更新之前复制到项目的 `SKILL.md`。静态入口放在 `modules/contentScripts/` 或写入 `manifest.content_scripts`，`contentScripts` 对象只接收构建选项。
 
 ### 相关链接
 

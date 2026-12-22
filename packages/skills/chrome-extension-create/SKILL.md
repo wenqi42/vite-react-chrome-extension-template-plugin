@@ -67,7 +67,9 @@ pnpm run verify:extension -- --dist dist
 
 Run `pnpm run dev`, wait for the first successful extension build, enable Developer mode in `chrome://extensions` and load `dist`. Page-only edits refresh extension pages. Worker, content-script or Manifest edits reload the extension and close existing extension pages; reopen them to inspect the new output. Refresh matching host pages after content-script edits. `liveReload: false` keeps ordinary Vite preview only.
 
-That is the template's default behavior. The template ships no content script; add one through `contentScripts` before discussing content updates. If the user needs in-place content updates, enable `contentScripts: { hmr: true }` and use the plugin client lifecycle to dispose old side effects and explicitly preserve data. When that content-script module graph includes React, React Fast Refresh is built in: components update in place with hooks state preserved, and a container keeps a single React root. Consult the plugin skill's content HMR guidance; do not promise automatic state preservation for an arbitrary existing script, for non-React frameworks or for extension pages.
+The template ships without content scripts. Add static entries in `modules/contentScripts/` or declare a non-empty `manifest.content_scripts` list. An omitted or empty list enables directory scanning, with all HTTP and HTTPS sites matched by default. Review the files and site scope with the user. Keep `contentScripts` for build settings only.
+
+For in-place updates, enable `contentScripts: { hmr: true }` and use the plugin client lifecycle for cleanup and explicit data retention. React Fast Refresh can preserve hooks state across compatible edits when the content script uses React and keeps one mounted root. Consult the plugin skill for HMR boundaries. Dynamic injections and extension pages still reload.
 
 For browser evidence use the repository browser regression suite with Playwright Chromium (Node.js 22+):
 

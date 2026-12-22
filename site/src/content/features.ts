@@ -218,7 +218,7 @@ export const features: Record<Lang, DocsContent> = {
         ],
         limits: [
           '匹配规则、主机权限和注册时机由你的代码决定。默认资源分组对 HTTP 和 HTTPS 页面可见，发布前检查 `web_accessible_resources`。',
-          '扩展重载或更新后，`registerContentScripts` 的注册需要重新建立。',
+          '扩展重载或更新后，先用 `chrome.scripting.getRegisteredContentScripts()` 查询已有 ID，再补齐缺失的注册。',
           '动态脚本改动在开发模式下会触发整扩展重载。',
         ],
       },
@@ -331,6 +331,7 @@ export const features: Record<Lang, DocsContent> = {
         title: 'Extension Doctor',
         summary: '构建成功后仍可能遇到缺少资源、worker 未启动等问题。先检查磁盘上的 `dist`，再按需检查开发服务器和 Chrome。',
         blocks: [
+          { kind: 'text', text: 'v0.2.0 模板自带 `pnpm run doctor`。旧项目在构建后运行下面的等价命令即可。' },
           {
             kind: 'commands',
             label: '静态检查',
@@ -345,6 +346,7 @@ export const features: Record<Lang, DocsContent> = {
               '已加载扩展并开启远程调试时，追加 `--cdp http://localhost:9222 --extension-id <id>` 检查 Chrome 中的 worker 与页面。把 `<id>` 换成实际扩展 ID。',
               '报告区分手写权限、推导权限和未知来源。`skipped` 意味着检查未执行。',
               '有 error 时返回非零退出码，方便接进 CI。',
+              '即使 `ok: true` 也要查看 `WAR_MATCH_PATH` 警告。网站资源的匹配路径用 `/*`，只在文档页注入时，可给静态脚本加 `include_globs: ["https://example.com/docs/*"]`。',
             ],
           },
         ],
@@ -533,7 +535,7 @@ export const features: Record<Lang, DocsContent> = {
         ],
         limits: [
           'Your code controls matching, host permissions and registration timing. Review `web_accessible_resources` before release. Dynamic resources default to HTTP and HTTPS pages.',
-          '`registerContentScripts` registrations must be recreated after an extension reload or update.',
+          'After a reload or update, check `chrome.scripting.getRegisteredContentScripts()` and register missing IDs.',
           'Changing a runtime script in development reloads the extension.',
         ],
       },
@@ -646,6 +648,7 @@ export const features: Record<Lang, DocsContent> = {
         title: 'Extension Doctor',
         summary: 'A successful build can still have a missing file or a worker that fails to start. Check `dist` first, then inspect the development server or Chrome as needed.',
         blocks: [
+          { kind: 'text', text: 'The v0.2.0 template includes `pnpm run doctor`. In older projects, run the equivalent command below after building.' },
           {
             kind: 'commands',
             label: 'Static checks',
@@ -660,6 +663,7 @@ export const features: Record<Lang, DocsContent> = {
               'With remote debugging enabled and the extension loaded, add `--cdp http://localhost:9222 --extension-id <id>` to inspect workers and pages. Replace `<id>` with the extension ID.',
               'The report separates explicit, inferred and unknown permission sources. A check marked `skipped` did not run.',
               'Errors produce a nonzero exit code, which makes it easy to use in CI.',
+              'Review `WAR_MATCH_PATH` even when `ok: true`. Use `/*` as the resource match path. To inject only on documentation pages, add `include_globs: ["https://example.com/docs/*"]` to the static script.',
             ],
           },
         ],
