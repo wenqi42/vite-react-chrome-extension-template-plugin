@@ -47,6 +47,7 @@
     "@babel/core": "^7.28.4",
     "@babel/parser": "^7.28.4",
     "@babel/types": "^7.28.4",
+    "esbuild": "^0.27.7",
     "magic-string": "^0.30.17",
     "react-refresh": "^0.17.0",
     "yargs": "^17.7.3"

@@ -78,8 +78,6 @@ import { App } from './App'
 void defineContentScript('react-refresh-verifier', ({ signal }) => {
   const dataset = document.documentElement.dataset
   dataset.rfrExecutions = String(Number(dataset.rfrExecutions || '0') + 1)
-  dataset.rfrPersisted = String(Boolean(globalThis.__chromeExtensionReactModules))
-  dataset.rfrRoots = String(globalThis.__chromeExtensionReactRoots ? globalThis.__chromeExtensionReactRoots.size : -1)
   const container = document.getElementById('rfr-root')
     ?? document.body.appendChild(Object.assign(document.createElement('div'), { id: 'rfr-root' }))
   // The root stays mounted across replacements so Fast Refresh can update it in place.
@@ -119,16 +117,7 @@ void defineContentScript('react-refresh-verifier', ({ signal }) => {
   const dist = path.join(fixture, 'dist')
   const manifest = JSON.parse(await readFile(path.join(dist, 'manifest.json'), 'utf8'))
   report.devManifest = manifest
-  const contentFile = manifest.content_scripts[0].js[0]
-  const contentSource = await readFile(path.join(dist, contentFile), 'utf8')
-  report.contentScript = {
-    file: contentFile,
-    refreshRegistrations: (contentSource.match(/\$RefreshReg\$\([^)]*\)/g) || []),
-    persistKeys: contentSource.match(/const __persistKeys = (\{.*?\});/)?.[1] ?? null,
-    loadsPreambleFirst: /__load\("assets\/chrome-extension-react-refresh-preamble[^"]*"\);\n__load\(/.test(contentSource),
-    performsRefresh: contentSource.includes('performReactRefresh'),
-  }
-  console.log(JSON.stringify(report.contentScript, null, 2))
+  report.world = manifest.content_scripts[0].world ?? 'ISOLATED'
   const profile = path.join(temporary, 'profile')
   await mkdir(path.join(profile, 'Default'), { recursive: true })
   await writeFile(path.join(profile, 'Default', 'Preferences'), JSON.stringify({ extensions: { ui: { developer_mode: true } } }))
@@ -165,8 +154,6 @@ void defineContentScript('react-refresh-verifier', ({ signal }) => {
       apps: doc.querySelectorAll('#rfr-app').length,
       roots: doc.querySelectorAll('#rfr-root > *').length,
       executions: doc.documentElement.dataset.rfrExecutions ?? null,
-      persisted: doc.documentElement.dataset.rfrPersisted ?? null,
-      cachedRoots: doc.documentElement.dataset.rfrRoots ?? null,
       hostNonce: globalThis.__hostNonce,
     }
   })
@@ -182,7 +169,6 @@ void defineContentScript('react-refresh-verifier', ({ signal }) => {
   await write('modules/content/App.tsx', app('version two'))
   await until(async () => (await read(strict.page)).label === 'version two', 'component update without navigation')
   const updated = await read(strict.page)
-  console.log('after update:', JSON.stringify(updated))
   assert.equal(updated.button, 'count: 3', 'hooks state must survive a component edit')
   assert.equal(updated.apps, 1)
   assert.equal(updated.roots, 1)
@@ -206,7 +192,7 @@ void defineContentScript('react-refresh-verifier', ({ signal }) => {
   process.exitCode = 1
 } finally {
   report.finishedAt = new Date().toISOString()
-  console.log(JSON.stringify({ status: report.status, browser: report.browserVersion, checks: report.checks.map(check => check.name), errors: report.errors, failure: report.failure }, null, 2))
+  console.log(JSON.stringify({ status: report.status, browser: report.browserVersion, world: report.world, checks: report.checks, errors: report.errors, failure: report.failure }, null, 2))
   await context?.close()
   await server?.close()
   await rm(temporary, { recursive: true, force: true })

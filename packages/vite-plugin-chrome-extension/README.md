@@ -211,6 +211,8 @@ It checks common Manifest V3 fields, CSP and local resource references, permissi
 
 ### Imports
 
+The plugin uses esbuild to bundle standalone content scripts. The entry runs synchronously. Independent modules keep native `import()`, while a lazy module that shares a dependency with the entry runs inside the same bundle on first use. If you call the low-level `makeStandaloneContentChunk()` helper directly, use `await` to read its output. Vite handles this automatically.
+
 | Import | Contents |
 | --- | --- |
 | `@vite-react-chrome-extension/plugin` | Default `chromeExtension()` plugin, `defineManifest`, `defineBackground`, `defineDynamicResource`, types and helpers. |
@@ -436,6 +438,8 @@ pnpm exec chrome-extension-doctor --cdp http://localhost:9222 --extension-id <id
 用于检查常见 Manifest V3 字段、CSP 和本地资源引用、权限来源和开发状态。内容脚本无法按经典脚本运行时报告 `CONTENT_SCRIPT_MODULE_SYNTAX`，`web_accessible_resources` 匹配规则的路径不是 `/*` 时给出 `WAR_MATCH_PATH` 警告，因为 Chrome 目前会拒绝这样的规则。存在 error 时退出码非零。静态和开发检查需要 Node.js 18+；CDP 诊断需要 Node.js 22+。skipped 检查不代表对应 Chrome 运行时场景已通过。Doctor 不是完整的 Manifest schema 校验器，也不会修改项目或 Chrome 配置。
 
 ### 导入路径
+
+插件使用 esbuild 打包独立内容脚本。入口同步执行，独立的懒加载模块保留原生 `import()`。与入口共享依赖的懒加载模块会打进入口文件，首次调用时才初始化。直接调用底层辅助函数 `makeStandaloneContentChunk()` 时需要用 `await` 读取结果。常规 Vite 配置无需修改。
 
 | 导入 | 内容 |
 | --- | --- |

@@ -3,6 +3,8 @@ import { resolveConfig } from 'vite'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { runInNewContext } from 'node:vm'
+import { parse } from '@babel/parser'
 import type { EmittedFile, PluginContext, TransformPluginContext } from 'rollup'
 import type { Plugin, ResolvedConfig } from 'vite'
 import chromeExtension, {
@@ -32,6 +34,21 @@ function hook<T extends (...args: any[]) => any>(value: T | { handler: T } | und
 
 function tempDir(prefix: string) {
   return fs.mkdtempSync(path.join(os.tmpdir(), `${prefix}-`))
+}
+
+function expectStandaloneLog(code: string | undefined, expected: string) {
+  expect(code).toBeDefined()
+  const { program } = parse(code!, { sourceType: 'script' })
+  expect(program.body).toMatchObject([{
+    type: 'ExpressionStatement',
+    expression: {
+      type: 'CallExpression',
+      callee: { type: expect.stringMatching(/^(?:FunctionExpression|ArrowFunctionExpression)$/), async: false },
+    },
+  }])
+  const messages: string[] = []
+  runInNewContext(code!, { console: { log: (message: string) => messages.push(message) } })
+  expect(messages).toEqual([expected])
 }
 
 async function setup(plugin: Plugin, config: Partial<ResolvedConfig> = {}) {
@@ -352,7 +369,7 @@ describe('pure helpers', () => {
     })).not.toThrow()
   })
 
-  it('exercises bundle resolution, cycle guards, and fallback asset paths', () => {
+  it('exercises bundle resolution, cycle guards, and fallback asset paths', async () => {
     const bundle = {
       'content.js': {
         type: 'chunk',
@@ -363,7 +380,7 @@ describe('pure helpers', () => {
       'assets/dep.js': {
         type: 'chunk',
         fileName: 'assets/dep.js',
-        code: 'export const dep = true;',
+        code: 'export const dep = true; console.log("dep");',
         imports: ['dep.js'],
       },
       'assets/image.png': {
@@ -372,10 +389,10 @@ describe('pure helpers', () => {
         originalFileName: 'src/image.png',
       },
     }
-    expect(makeStandaloneContentChunk('missing.js', bundle)).toBeUndefined()
-    expect(makeStandaloneContentChunk('assets/image.png', bundle)).toBeUndefined()
-    expect(makeStandaloneContentChunk('content.js', bundle)).toContain('dep = true')
-    expect(makeStandaloneContentChunk('content.js', bundle, new Set(['content.js']))).toBe('')
+    expect(await makeStandaloneContentChunk('missing.js', bundle)).toBeUndefined()
+    expect(await makeStandaloneContentChunk('assets/image.png', bundle)).toBeUndefined()
+    expectStandaloneLog(await makeStandaloneContentChunk('content.js', bundle), 'dep')
+    expect(await makeStandaloneContentChunk('content.js', bundle, new Set(['content.js']))).toBe('')
     expect(rewriteManifestReferences(
       {
         options_page: 'src/page.html',
@@ -393,7 +410,7 @@ describe('pure helpers', () => {
     })
   })
 
-  it('builds a standalone IIFE from a content chunk and its static imports', () => {
+  it('builds a standalone IIFE from a content chunk and its static imports', async () => {
     const bundle = {
       'content.js': {
         type: 'chunk',
@@ -410,12 +427,7 @@ describe('pure helpers', () => {
         imports: [],
       },
     }
-    const output = makeStandaloneContentChunk('content.js', bundle)
-    expect(output).toContain('(function ()')
-    expect(output).toContain('const helper = "ok";')
-    expect(output).toContain('console.log(helper)')
-    expect(output).not.toMatch(/^\s*import\s/m)
-    expect(output).not.toMatch(/^\s*export\s/m)
+    expectStandaloneLog(await makeStandaloneContentChunk('content.js', bundle), 'ok')
   })
 
   it('generates and merges deterministic WAR resources for content scripts', () => {
@@ -540,7 +552,7 @@ describe('plugin hooks', () => {
         css: ['src/content.css'],
       }],
     })).toHaveLength(2)
-    expect(makeStandaloneContentChunk('content.js', bundle)).toContain('(function ()')
+    expectStandaloneLog(await makeStandaloneContentChunk('content.js', bundle), 'content')
     let output: Record<string, any> = {}
     await hook(plugin.generateBundle).call({
       emitFile: (asset: EmittedFile) => {
@@ -551,7 +563,7 @@ describe('plugin hooks', () => {
       },
       warn: vi.fn(),
     } as unknown as PluginContext, {} as any, bundle, false)
-    expect(bundle['content.js'].code).toContain('(function ()')
+    expectStandaloneLog(bundle['content.js'].code, 'content')
     expect(output.content_scripts).toEqual([{
       matches: ['https://example.com/*'],
       js: ['content.js'],

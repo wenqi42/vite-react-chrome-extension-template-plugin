@@ -89,6 +89,7 @@ function png(size, seed) {
 }
 
 const entry = revision => `import { defineContentScript } from '@vite-react-chrome-extension/plugin/client'
+import { setCount } from './shared'
 import './assets.css'
 const revision = ${revision}
 void defineContentScript('assets-hmr', () => {
@@ -97,6 +98,11 @@ void defineContentScript('assets-hmr', () => {
   root.dataset.revision = String(revision)
   globalThis.document.body.append(root)
   import('./lazy').then((module) => { root.dataset.lazy = module.value + ':' + revision })
+  setCount(10 + revision)
+  import('./shared-lazy').then(module => {
+    setCount(20 + revision)
+    root.dataset.shared = module.initial + ':' + module.read()
+  })
   return () => { root.remove() }
 })
 `
@@ -110,6 +116,7 @@ function snapshot() {
     count: globalThis.document.querySelectorAll('#hmr-assets').length,
     revision: element.dataset.revision,
     lazy: element.dataset.lazy ?? null,
+    shared: element.dataset.shared ?? null,
     backgroundImage: computed.backgroundImage,
     borderTopWidth: computed.borderTopWidth,
   }
@@ -139,6 +146,9 @@ export default {
   await write('public/extension-only.txt', 'Extension only')
   await write('modules/content/assets.ts', entry(0))
   await write('modules/content/lazy.ts', "export const value = 'lazy-hmr'\n")
+  await write('modules/content/counter.ts', 'export let count = 0\nexport function setCount(value: number) { count = value }\n')
+  await write('modules/content/shared.ts', "export * from './counter'\n")
+  await write('modules/content/shared-lazy.ts', "import { count } from './shared'\nexport const initial = count\nexport const read = () => count\n")
   await write('modules/content/assets.css', stylesheet('bg.png', '1px'))
   await write('modules/content/bg.png', png(58, 11))
   await write('modules/content/bg2.png', png(59, 12))
@@ -202,7 +212,7 @@ export default {
   await page.goto(`${origin}/hmr/page`)
 
   async function check(phase, expected) {
-    const matches = value => value && value.revision === expected.revision && value.lazy === expected.lazy && value.borderTopWidth === expected.border && value
+    const matches = value => value && value.revision === expected.revision && value.lazy === expected.lazy && value.shared !== null && value.borderTopWidth === expected.border && value
     const state = await until(async () => matches(await page.evaluate(snapshot)), `${phase}: revision ${expected.revision}, lazy value ${expected.lazy} and border ${expected.border}`)
       .catch(async error => {
         throw new Error(`${error.message}; current ${JSON.stringify(await page.evaluate(snapshot))}; errors ${JSON.stringify(report.errors)}`)
@@ -212,6 +222,7 @@ export default {
     const record = { phase, ...state, url, worker: manifest.background.service_worker, war: manifest.web_accessible_resources }
     report.phases.push(record)
     assert.equal(state.count, 1, `${phase}: one mounted element`)
+    assert.equal(state.shared, expected.shared, `${phase}: the lazy module reads both updates to this injection's counter`)
     assert.ok(typeof url === 'string' && url.startsWith(`chrome-extension://${extension.id}/`), `${phase}: background-image starts with chrome-extension://${extension.id}/ (got ${state.backgroundImage})`)
     record.request = await until(() => report.network[url], `${phase}: a request for ${url}`, 10_000)
     assert.deepEqual(record.request, { status: 200 }, `${phase}: request for ${url}`)
@@ -226,14 +237,17 @@ export default {
     console.log(`PASS ${phase}`)
   }
 
-  await check('first-injection', { revision: '0', lazy: 'lazy-hmr:0', border: '1px', width: 58 })
+  await check('first-injection', { revision: '0', lazy: 'lazy-hmr:0', shared: '10:20', border: '1px', width: 58 })
   let revision = (await status()).revision
   await write('modules/content/assets.css', stylesheet('bg2.png', '4px'))
   revision = (await published(revision)).revision
-  await check('stylesheet-update', { revision: '0', lazy: 'lazy-hmr:0', border: '4px', width: 59 })
+  await check('stylesheet-update', { revision: '0', lazy: 'lazy-hmr:0', shared: '10:20', border: '4px', width: 59 })
   await write('modules/content/assets.ts', entry(1))
+  revision = (await published(revision)).revision
+  await check('script-update', { revision: '1', lazy: 'lazy-hmr:1', shared: '11:21', border: '4px', width: 59 })
+  await write('modules/content/lazy.ts', "export const value = 'lazy-updated'\n")
   await published(revision)
-  await check('script-update', { revision: '1', lazy: 'lazy-hmr:1', border: '4px', width: 59 })
+  await check('lazy-update', { revision: '1', lazy: 'lazy-updated:1', shared: '11:21', border: '4px', width: 59 })
 
   report.navigations = navigations
   assert.equal(navigations, 1, 'the host page is never navigated after the first load')

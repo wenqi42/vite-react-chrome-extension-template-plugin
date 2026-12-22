@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parse, type ParserPlugin } from "@babel/parser";
-import { traverse } from "@babel/core";
+import { build as bundleScript } from "esbuild";
 import type { Identifier, Node } from "@babel/types";
 import MagicString from "magic-string";
 import type { ConfigEnv, Plugin, ResolvedConfig, UserConfig } from "vite";
@@ -924,6 +924,7 @@ interface StandaloneScriptReport {
 }
 
 interface StandaloneScriptOptions {
+  minifyWhitespace?: boolean;
   /** Per-registration URL base for assets that change during in-place updates. */
   hmrDirectory?: string;
   /**
@@ -1014,10 +1015,7 @@ function lazyStylesheets(
  * Chrome runs content scripts as classic scripts, where `import.meta` is a
  * syntax error. In the ISOLATED world it becomes the chunk's extension URL,
  * so asset URLs keep resolving against the chunk's original location.
- * `import()` specifiers become root-relative because the inlined code no
- * longer lives in the chunk's directory. Chrome resolves them against the
- * script's extension URL in both worlds. Targets in `graph.inlined` are
- * factories of this script, so their import() calls load the factory instead.
+ * Keep import() intact for esbuild to resolve against the original chunk.
  *
  * Vite's preload placeholders are filled here, before Vite would prepend a
  * top-level dependency map to the script. The lists hold only stylesheets,
@@ -1049,14 +1047,6 @@ function runtimeReferenceEdits(
       markers.push(node);
       return;
     }
-    const specifier = dynamicImportSource(node);
-    const target = resolvedTarget(specifier);
-    if (specifier && target && graph.inlined.has(target)) {
-      // contentScriptGraph placed the target's factory in this script.
-      replace(node, `Promise.resolve().then(() => __load(${JSON.stringify(target)}))`);
-      return;
-    }
-    if (specifier && target) replace(specifier, JSON.stringify(`/${directory}${target}`));
     if (node.type === "CallExpression") {
       // Vite emits `preload(() => import("./x.js"), deps, importerUrl?)`. The
       // importer URL is only passed when deps resolve against it.
@@ -1136,167 +1126,86 @@ function reactChunkPackages(moduleIds: string[]): string[] | undefined {
   return packages.size > 0 ? [...packages].sort() : undefined;
 }
 
-/**
- * Rollup uses one output format for all inputs. Content scripts need a
- * self-contained function when they are loaded by Chrome, so we inline their
- * static dependency chunks and wrap the resulting code in an IIFE. The
- * generated chunk remains in the bundle for other entries when it is shared.
- *
- * With `reactRefresh`, React and react-dom module instances are persisted in
- * the execution world and `createRoot` reuses the root of a container, so a
- * replacement updates components in place instead of remounting them.
- *
- * `options.world` selects how extension URLs are resolved, as described in
- * `runtimeReferenceEdits`.
- */
-function makeStandaloneContentChunk(
+/** Link Rollup's in-memory chunks without resolving anything from node_modules again. */
+async function makeStandaloneContentChunk(
   fileName: string,
   bundle: BundleLike,
   seen = new Set<string>(),
   reactRefresh = false,
   options: StandaloneScriptOptions = {},
-): string | undefined {
+): Promise<string | undefined> {
   const item = bundleItemByFileName(bundle, fileName);
-  if (!item || item.type !== "chunk" || typeof item.code !== "string") {
-    return undefined;
-  }
+  if (item?.type !== "chunk" || typeof item.code !== "string") return undefined;
   if (seen.has(fileName)) return "";
   const graph = contentScriptGraph(fileName, bundle, options.imports);
-  const lazilyInlined = new Set([...graph.inlined].filter((file) => !graph.static.has(file)));
-  const factories: string[] = [];
-  const stableExports = new Map<string, Set<string>>();
+  const sources = new Map<string, string>();
   const persistKeys = new Map<string, string>();
-  let preambleChunk: string | undefined;
-  const visit = (file: string) => {
-    if (seen.has(file)) return;
-    seen.add(file);
+  let preamble: string | undefined;
+  for (const file of graph.inlined) {
     const chunk = bundleItemByFileName(bundle, file);
-    if (!chunk || chunk.type !== "chunk" || typeof chunk.code !== "string") return;
+    if (chunk?.type !== "chunk" || typeof chunk.code !== "string") continue;
+    seen.add(file);
     if (reactRefresh) {
-      const moduleIds = Object.keys(chunk.modules || {});
-      const packages = reactChunkPackages(moduleIds);
+      const ids = Object.keys(chunk.modules || {});
+      const packages = reactChunkPackages(ids);
       if (packages) persistKeys.set(file, packages.join("+"));
-      if (moduleIds.includes(REACT_REFRESH_PREAMBLE_ID)) preambleChunk = file;
+      if (ids.includes(REACT_REFRESH_PREAMBLE_ID)) preamble = file;
     }
-    const source = chunk.code;
-    const edits: Array<{ start: number; end: number; text: string }> = [];
-    const exportBindings: string[] = [];
-    const imported = (specifier: string) => {
-      const dependency = resolveBundleImport(specifier, file, bundle);
-      if (!dependency) throw new Error(`[chrome-extension] Cannot inline content-script import ${specifier} from ${file}.`);
-      visit(dependency);
-      return `__load(${JSON.stringify(dependency)})`;
-    };
-    const ast = parse(source, { sourceType: "module" });
-    const program = ast.program;
-    const stable = new Set<string>();
-    stableExports.set(file, stable);
-    // Read named imports through their module object. Copying a primitive into
-    // a local const would freeze an exported `let` at the time of import.
-    const importedValues = new Map<string, string>();
-    if (program.body.some((node) => node.type === "ImportDeclaration" || node.type === "ExportNamedDeclaration")) {
-      traverse(ast, {
-        ExportNamedDeclaration(declaration) {
-          if (declaration.node.source) return;
-          for (const specifier of declaration.node.specifiers) {
-            if (specifier.type !== "ExportSpecifier") continue;
-            const binding = declaration.scope.getBinding(specifier.local.name);
-            if (binding?.constant && binding.kind !== "module") {
-              stable.add(specifier.exported.type === "Identifier" ? specifier.exported.name : specifier.exported.value);
-            }
-          }
-        },
-        ImportDeclaration(declaration) {
-          const node = declaration.node;
-          const load = imported(node.source.value);
-          const dependency = resolveBundleImport(node.source.value, file, bundle)!;
-          const ref = declaration.scope.generateUid("module");
-          let text = node.specifiers.length ? `const ${ref} = ${load};` : `${load};`;
-          for (const specifier of node.specifiers) {
-            const local = specifier.local.name;
-            const key = specifier.type === "ImportSpecifier"
-              ? specifier.imported.type === "Identifier" ? specifier.imported.name : specifier.imported.value
-              : "default";
-            const value = specifier.type === "ImportNamespaceSpecifier" ? ref : `${ref}[${JSON.stringify(key)}]`;
-            if (specifier.type === "ImportNamespaceSpecifier" || stableExports.get(dependency)?.has(key)) {
-              text += `\nconst ${local} = ${value};`;
-              continue;
-            }
-            importedValues.set(local, value);
-            for (const usage of declaration.scope.getBinding(local)!.referencePaths) {
-              const parent = usage.parent;
-              if (parent.type === "ExportSpecifier") continue;
-              const replacement = parent.type === "ObjectProperty" && parent.shorthand
-                ? `${local}: ${value}` : `(0, ${value})`;
-              edits.push({ start: usage.node.start!, end: usage.node.end!, text: replacement });
-            }
-          }
-          edits.push({ start: node.start!, end: node.end!, text });
-        },
-      });
-    }
-    for (const node of program.body) {
-      if (node.type === "ExportNamedDeclaration") {
-        if (node.declaration) {
-          edits.push({ start: node.start!, end: node.declaration.start!, text: "" });
-          const declaration = node.declaration;
-          const names = declaration.type === "VariableDeclaration"
-            ? declaration.declarations.flatMap((value) => value.id.type === "Identifier" ? [value.id.name] : [])
-            : "id" in declaration && declaration.id && declaration.id.type === "Identifier" ? [declaration.id.name] : [];
-          for (const name of names) exportBindings.push(`${JSON.stringify(name)}: { enumerable: true, get: () => ${name} }`);
-        } else {
-          const load = node.source ? imported(node.source.value) : undefined;
-          for (const specifier of node.specifiers) {
-            if (specifier.type !== "ExportSpecifier") continue;
-            const name = specifier.exported.type === "Identifier" ? specifier.exported.name : specifier.exported.value;
-            const local = specifier.local.name;
-            const value = load ? `${load}[${JSON.stringify(local)}]` : importedValues.get(local) ?? local;
-            exportBindings.push(`${JSON.stringify(name)}: { enumerable: true, get: () => ${value} }`);
-          }
-          edits.push({ start: node.start!, end: node.end!, text: "" });
-        }
-      } else if (node.type === "ExportAllDeclaration") {
-        edits.push({ start: node.start!, end: node.end!, text: `Object.assign(__exports, ${imported(node.source.value)});` });
-      } else if (node.type === "ExportDefaultDeclaration") {
-        edits.push({ start: node.start!, end: node.declaration.start!, text: "const __default = " });
-        exportBindings.push(`"default": { enumerable: true, get: () => __default }`);
+    let code = chunk.code;
+    if (/import\.meta|__VITE_PRELOAD__/.test(code)) {
+      const program = parse(code, { sourceType: "module" }).program;
+      const edited = new MagicString(code);
+      for (const { start, end, text } of runtimeReferenceEdits(program, file, bundle, options, graph)) {
+        edited.overwrite(start, end, text);
       }
+      code = edited.toString();
     }
-    if (/import\.meta|import\s*\(|__VITE_PRELOAD__/.test(source)) {
-      edits.push(...runtimeReferenceEdits(program, file, bundle, options, graph));
-    }
-    let transformed = source;
-    for (const edit of edits.sort((left, right) => right.start - left.start)) {
-      transformed = transformed.slice(0, edit.start) + edit.text + transformed.slice(edit.end);
-    }
-    factories.push(`${JSON.stringify(file)}: (__exports) => {\n${transformed}\nObject.defineProperties(__exports, {${exportBindings.join(",")}});\n}`);
-  };
-  visit(fileName);
-  lazilyInlined.forEach(visit);
-  const refresh = reactRefresh && persistKeys.size > 0;
-  const prelude = refresh
-    ? [
-        "const __persist = (globalThis.__chromeExtensionReactModules ||= Object.create(null));",
-        `const __persistKeys = ${JSON.stringify(Object.fromEntries(persistKeys))};`,
-        `const __load = (id) => {
-  const key = __persistKeys[id];
-  if (key) {
-    if (__persist[key]) return __persist[key];
-    const value = __cache[id] = {};
-    __factories[id](value);
-    return (__persist[key] = value);
+    sources.set(file, code);
   }
-  if (__cache[id]) return __cache[id];
-  const value = __cache[id] = {};
-  __factories[id](value);
-  return value;
-};`,
-      ].join("\n")
-    : "const __load = (id) => { if (__cache[id]) return __cache[id]; const value = __cache[id] = {}; __factories[id](value); return value; };";
-  const tail = refresh
-    ? `${preambleChunk ? `__load(${JSON.stringify(preambleChunk)});\n` : ""}__load(${JSON.stringify(fileName)});\nif (globalThis.__chromeExtensionRefreshRuntime) globalThis.__chromeExtensionRefreshRuntime.performReactRefresh();`
-    : `__load(${JSON.stringify(fileName)});`;
-  return `(function () {\nconst __factories = {${factories.join(",\n")}};\nconst __cache = Object.create(null);\n${prelude}\n${tail}\n})();\n`;
+
+  const entry = [];
+  if (persistKeys.size && preamble) entry.push(`import ${JSON.stringify(preamble)};`);
+  entry.push(`import ${JSON.stringify(fileName)};`);
+  if (persistKeys.size) entry.push("globalThis.__chromeExtensionRefreshRuntime?.performReactRefresh();");
+
+  const result = await bundleScript({
+    stdin: { contents: entry.join("\n") },
+    platform: "neutral",
+    bundle: true,
+    write: false,
+    logLevel: "silent",
+    minifyWhitespace: options.minifyWhitespace,
+    // esbuild's IIFE output silently substitutes {} for import.meta. Keep
+    // unsupported MAIN assets visible to Doctor instead of emitting broken URLs.
+    ...(options.report?.unresolvedMeta.size
+      ? { format: "esm", banner: { js: "(function () {" }, footer: { js: "})();" }, supported: { "top-level-await": false } }
+      : { format: "iife" }),
+    plugins: [{
+      name: "content-script",
+      setup(build) {
+        build.onResolve({ filter: /.*/ }, (args) => {
+          if (args.namespace === "react-cache") return { path: args.path, namespace: "chunk" };
+          const file = resolveBundleImport(args.path, args.importer, bundle);
+          if (args.kind === "dynamic-import" && (!file || !graph.inlined.has(file))) {
+            const url = file ? `/${options.hmrDirectory ?? ""}${file}` : args.path;
+            return { path: url, external: true };
+          }
+          if (!file || !sources.has(file)) {
+            throw new Error(`[chrome-extension] Cannot inline content-script import ${args.path} from ${args.importer}.`);
+          }
+          return { path: file, namespace: persistKeys.has(file) ? "react-cache" : "chunk" };
+        });
+        build.onLoad({ filter: /.*/, namespace: "chunk" }, ({ path }) => ({ contents: sources.get(path) }));
+        // A cached CommonJS boundary defers evaluation of the real vendor chunk
+        // until the first injection. esbuild handles all per-injection caching.
+        build.onLoad({ filter: /.*/, namespace: "react-cache" }, ({ path }) => ({
+          contents: `const cache = globalThis.__chromeExtensionReactModules ||= Object.create(null);
+            module.exports = cache[${JSON.stringify(persistKeys.get(path))}] ||= require(${JSON.stringify(path)});`,
+        }));
+      },
+    }],
+  });
+  return result.outputFiles[0].text;
 }
 
 function contentScriptOutput(
@@ -2441,7 +2350,7 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
       const standaloneScript = (source: string, output: string, world: "ISOLATED" | "MAIN") => {
         const report: StandaloneScriptReport = { unresolvedMeta: new Set(), skippedStyles: new Set() };
         standaloneScripts.push({ source: source.split(path.sep).join("/"), output, world, report });
-        return { world, imports: chunkImports, report };
+        return { world, imports: chunkImports, report, minifyWhitespace: Boolean(resolvedConfig.build.minify) };
       };
       if (contentBuildEnabled) {
         const sourceEntries = manifestContentScriptEntries(
@@ -2482,7 +2391,7 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
           if (contentHmr && lifecycle && !declared?.match_about_blank && !declared?.match_origin_as_fallback) {
             hmrDirectories.set(entry.scriptIndex, contentHmrDirectory(entry.scriptIndex));
           }
-          const standalone = makeStandaloneContentChunk(
+          const standalone = await makeStandaloneContentChunk(
             output,
             bundle,
             new Set<string>(),
@@ -2507,7 +2416,7 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
           const output = dynamicOutputs[entry.id]?.js[0];
           if (entry.kind !== "js" || !output) continue;
           // The injection world is chosen at runtime; build for the default one.
-          const standalone = makeStandaloneContentChunk(
+          const standalone = await makeStandaloneContentChunk(
             output,
             bundle,
             new Set<string>(),

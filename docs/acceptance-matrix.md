@@ -23,7 +23,7 @@
 | BASE-02 | Manifest 合并和优先级 | 现有 | deep merge、显式覆盖、权限去重 |
 | BASE-03 | 页面发现 | 现有 | popup/options/sidepanel/devtools |
 | BASE-04 | background source entry | 现有 | `defineBackground` + worker 文件 |
-| BASE-05 | content script IIFE | 现有 | 无顶层 ESM import |
+| BASE-05 | content script IIFE | 现有 | [内容脚本二次打包](spec/acceptance/content-script-bundling.md) 覆盖同步入口、共享依赖延迟初始化、独立模块原生 `import()`、热更新和 React Fast Refresh。独立验收通过 |
 | BASE-06 | WAR 资源图 | 现有 | CSS、资源、动态 chunk 和用户 WAR |
 | BASE-07 | AST 权限推导 | 现有 | 显式权限、unknown namespace、关闭开关；映射覆盖全部已文档化 namespace，浏览器套件 `permission-map` 在 Playwright Chromium 中交叉验证 |
 | BASE-08 | Tailwind/PostCSS | 现有 | 默认注入、`tailwind:false`、可选 peer 缺失时报错 |

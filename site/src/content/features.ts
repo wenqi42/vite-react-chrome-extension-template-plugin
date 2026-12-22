@@ -174,11 +174,16 @@ export const features: Record<Lang, DocsContent> = {
             items: [
               '导入的样式排在手写的 `css` 之后，作用于整个网页。需要隔离时用 `?inline` 导入，再挂到 Shadow DOM 里。',
               '输出为单独文件的图片和背景图，以及 `import()` 单独加载的模块和它的依赖，会自动进入 `web_accessible_resources`。按 Vite 的默认设置，小于 4 KB 的图片仍内联成 `data:` 地址，不会加入这个列表。',
-              'ISOLATED world 里，懒加载模块导入的 CSS 会以 `<link>` 加到页面，前提是 `base: \'./\'`。和内容脚本共用模块的懒加载模块会并进内容脚本文件，共用的模块只有一个实例。',
+              'ISOLATED world 里，懒加载模块导入的 CSS 会以 `<link>` 加到页面，前提是 `base: \'./\'`。',
               '源码可以写 ESM 导入，构建后 Chrome 注入经典脚本。`contentScripts: { standalone: false }` 由项目自行处理输出。',
               '需要按匹配规则动态暴露资源时，用 `defineDynamicResource()`。',
             ],
           },
+          { kind: 'text', text: '假设 `reader.ts` 在点击时调用 `import("./panel")`。Chrome 注入脚本时就能注册点击事件。第一次点击时，`panel` 才初始化。' },
+          { kind: 'table', head: ['面板和入口的依赖关系', '构建结果'], rows: [
+            ['没有共享的静态依赖', '按钮按下时才加载独立的 ES 模块，插件自动声明资源路径。'],
+            ['都导入 `store.ts`', '`panel` 随入口打包，点击时读取入口已更新的同一份状态。'],
+          ] },
         ],
         limits: [
           '默认开发模式下，改完 content script 需要刷新宿主页面才会生效。',
@@ -484,11 +489,16 @@ export const features: Record<Lang, DocsContent> = {
             items: [
               'Imported stylesheets come after the `css` you declare and apply to the whole page. To isolate them, import with `?inline` and attach the text to a shadow root.',
               'Images and background images emitted as files join `web_accessible_resources` automatically, together with modules that `import()` loads as separate files and their dependencies. With Vite’s default settings, images under 4 KB are still inlined as `data:` URLs and are not listed.',
-              'In the ISOLATED world, CSS imported by a lazily loaded module is added to the page with a `<link>` when `base` is `\'./\'`. A lazily loaded module that shares a module with the content script is folded into the script file, so the shared module keeps one instance.',
+              'In the ISOLATED world, CSS imported by a lazily loaded module is added to the page with a `<link>` when `base` is `\'./\'`.',
               'Use ESM imports in your source. Chrome injects a classic script after the build. Set `contentScripts: { standalone: false }` to handle the output yourself.',
               'Use `defineDynamicResource()` when resources must be exposed by match pattern.',
             ],
           },
+          { kind: 'text', text: 'Say `reader.ts` calls `import("./panel")` on click. The handler is ready when Chrome injects the script. `panel` initializes on the first click.' },
+          { kind: 'table', head: ['What the panel shares with the entry', 'Build output'], rows: [
+            ['No static dependencies', 'The browser loads a separate ES module on click. The plugin declares the resources automatically.'],
+            ['Both import `store.ts`', 'The entry file includes `panel`. On click it reads the same store the entry updated.'],
+          ] },
         ],
         limits: [
           'On the default development path a content-script change needs a refresh of the host page.',

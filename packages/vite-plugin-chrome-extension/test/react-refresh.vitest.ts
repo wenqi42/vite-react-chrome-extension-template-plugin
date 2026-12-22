@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { runInNewContext } from 'node:vm'
+import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 import { REACT_REFRESH_PREAMBLE_ID, makeStandaloneContentChunk } from '../index.js'
 import {
   REACT_DOM_CLIENT_SHIM_ID,
@@ -14,20 +15,27 @@ const reactBundle = () => ({
   'content.js': {
     type: 'chunk',
     fileName: 'content.js',
-    code: 'import "./preamble.js";\nimport { useState } from "./react.js";\nimport { helper } from "./shared.js";\nexport const mount = () => [useState, helper];\n',
+    code: `
+      import './preamble.js'
+      import { useState } from './react.js'
+      import { helper } from './shared.js'
+      globalThis.events.push('entry')
+      globalThis.hooks.push(useState)
+      globalThis.helpers.push(helper)
+    `,
     imports: ['preamble.js', 'react.js', 'shared.js'],
     modules: { '/project/modules/content.tsx': { renderedLength: 10 } },
   },
   'preamble.js': {
     type: 'chunk',
     fileName: 'preamble.js',
-    code: 'export const install = () => 1;\n',
+    code: `globalThis.events.push('preamble')`,
     modules: { [REACT_REFRESH_PREAMBLE_ID]: { renderedLength: 5 } },
   },
   'react.js': {
     type: 'chunk',
     fileName: 'react.js',
-    code: 'export const useState = () => 0;\n',
+    code: `globalThis.events.push('react'); export const useState = () => 0`,
     modules: {
       '\u0000commonjsHelpers.js': { renderedLength: 1 },
       '/project/node_modules/react/index.js': { renderedLength: 5 },
@@ -36,40 +44,68 @@ const reactBundle = () => ({
   'shared.js': {
     type: 'chunk',
     fileName: 'shared.js',
-    code: 'export const helper = () => 1;\n',
+    code: `globalThis.events.push('shared'); export const helper = () => 1`,
     modules: { '/project/src/shared.ts': { renderedLength: 5 } },
   },
 })
 
 describe('standalone content chunk with React Fast Refresh', () => {
-  it('persists React chunks, loads the preamble first and refreshes after the entry', () => {
-    const code = makeStandaloneContentChunk('content.js', reactBundle() as never, new Set(), true)
+  function injectTwice(code: string | undefined) {
     expect(code).toBeDefined()
-    const persistKeys = code?.match(/const __persistKeys = (\{.*?\});/)?.[1] ?? '{}'
-    expect(JSON.parse(persistKeys)).toEqual({ 'react.js': 'react' })
-    expect(code).toContain('__chromeExtensionReactModules')
-    expect(code).toMatch(/__load\("preamble\.js"\);\n__load\("content\.js"\);/)
-    expect(code).toContain('__chromeExtensionRefreshRuntime.performReactRefresh()')
+    const events: string[] = []
+    const sandbox = {
+      events, hooks: [] as unknown[], helpers: [] as unknown[],
+      __chromeExtensionRefreshRuntime: { performReactRefresh: () => events.push('refresh') },
+    }
+    const initialKeys = Object.keys(sandbox)
+    runInNewContext(code!, sandbox)
+    const first = events.splice(0)
+    runInNewContext(code!, sandbox)
+    const extraGlobals = Object.keys(sandbox).filter((key) => !initialKeys.includes(key))
+    return { first, second: events, hooks: sandbox.hooks, helpers: sandbox.helpers, extraGlobals }
+  }
+
+  it('loads the preamble before React and refreshes after both injections', async () => {
+    const code = await makeStandaloneContentChunk('content.js', reactBundle() as never, new Set(), true)
+    const { first, second } = injectTwice(code)
+    expect(first).toEqual(['preamble', 'react', 'shared', 'entry', 'refresh'])
+    expect(second.filter((step) => step !== 'preamble')).toEqual(['shared', 'entry', 'refresh'])
   })
 
-  it('keeps the plain wrapper when React Fast Refresh is disabled or React is absent', () => {
-    expect(makeStandaloneContentChunk('content.js', reactBundle() as never)).not.toContain('__chromeExtensionReactModules')
+  it('reinitializes React and leaves no cache when Fast Refresh is disabled', async () => {
+    const { first, second, hooks, extraGlobals } = injectTwice(await makeStandaloneContentChunk('content.js', reactBundle() as never))
+    expect(first).toEqual(['preamble', 'react', 'shared', 'entry'])
+    expect(second).toEqual(first)
+    expect(hooks).toHaveLength(2)
+    expect(hooks[0]).not.toBe(hooks[1])
+    expect(extraGlobals).toEqual([])
+  })
+
+  it('reinitializes plain scripts without a React cache or refresh', async () => {
     const withoutReact = reactBundle()
-    withoutReact['content.js'].code = 'import { helper } from "./shared.js";\nexport const mount = () => helper();\n'
+    withoutReact['content.js'].code = `
+      import { helper } from './shared.js'
+      globalThis.helpers.push(helper)
+      globalThis.events.push('entry')
+    `
     withoutReact['content.js'].imports = ['shared.js']
-    const code = makeStandaloneContentChunk('content.js', withoutReact as never, new Set(), true)
-    expect(code).not.toContain('__chromeExtensionReactModules')
-    expect(code).not.toContain('performReactRefresh')
+    const code = await makeStandaloneContentChunk('content.js', withoutReact as never, new Set(), true)
+    const { first, second, helpers, extraGlobals } = injectTwice(code)
+    expect(first).toEqual(['shared', 'entry'])
+    expect(second).toEqual(first)
+    expect(helpers).toHaveLength(2)
+    expect(helpers[0]).not.toBe(helpers[1])
+    expect(extraGlobals).toEqual([])
   })
 
-  it('reuses a persisted React module across replacements', () => {
-    const bundle = reactBundle()
-    const code = makeStandaloneContentChunk('content.js', bundle as never, new Set(), true) as string
-    const sandbox: Record<string, unknown> = {}
-    runInNewContext(code, sandbox)
-    const first = (sandbox.__chromeExtensionReactModules as Record<string, unknown>).react
-    runInNewContext(code, sandbox)
-    expect((sandbox.__chromeExtensionReactModules as Record<string, unknown>).react).toBe(first)
+  it('reuses the React instance but re-evaluates application modules across replacements', async () => {
+    const code = await makeStandaloneContentChunk('content.js', reactBundle() as never, new Set(), true)
+    const { hooks, helpers } = injectTwice(code)
+    expect(hooks).toHaveLength(2)
+    expect(hooks[0]).toBeTypeOf('function')
+    expect(hooks[1]).toBe(hooks[0])
+    expect(helpers).toHaveLength(2)
+    expect(helpers[1]).not.toBe(helpers[0])
   })
 })
 
@@ -124,7 +160,7 @@ describe('React Refresh development plugin', () => {
     expect(plugin.resolveId(REACT_DOM_CLIENT_SHIM_ID)).toBe(REACT_DOM_CLIENT_SHIM_ID)
     expect(plugin.resolveId('unrelated')).toBeNull()
     expect(plugin.load(REACT_REFRESH_PREAMBLE_ID)).toContain('__REACT_DEVTOOLS_GLOBAL_HOOK__')
-    expect(plugin.load(REACT_DOM_CLIENT_SHIM_ID)).toContain('__chromeExtensionReactRoots')
+    expect(plugin.load(REACT_DOM_CLIENT_SHIM_ID)).toBeTypeOf('string')
     expect(plugin.load('unrelated')).toBeNull()
 
     const entryResult = await plugin.transform(fs.readFileSync(entry, 'utf8'), viteId(entry))
@@ -164,11 +200,16 @@ describe('React Refresh development plugin', () => {
       },
     }
     const module = { exports: {} as Record<string, unknown> }
-    const evaluable = shim
-      .replace(/^import \* as client from "react-dom\/client";\n/, '')
-      .replace(/export function (\w+)/g, 'exports.$1 = function $1')
-      .replace(/export const (\w+) = ([^;]+);/g, 'exports.$1 = $2;')
-    runInNewContext(evaluable, Object.assign(sandbox, { exports: module.exports }))
+    const { outputText } = transpileModule(shim, {
+      compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
+    })
+    runInNewContext(outputText, {
+      exports: module.exports,
+      require(id: string) {
+        expect(id).toBe('react-dom/client')
+        return sandbox.client
+      },
+    })
     const createRoot = module.exports.createRoot as (container: unknown) => { unmount(): void }
     const container = {}
     const first = createRoot(container)

@@ -22,6 +22,15 @@ button.addEventListener('click', async () => {
 
 构建后的内容脚本仍是一个经典脚本，图片、单独成文件的懒加载模块和样式里的背景图都指向扩展里的文件。这些文件会加入 `web_accessible_resources`，分组的 `matches` 与该内容脚本条目相同。非空 `allResourceMatch` 会统一覆盖静态脚本和网站资源分组的匹配规则，详见 [CASE-04](case-04-web-accessible-resources.md)。小于 `build.assetsInlineLimit`（默认 4 KB）的图片照旧内联为 `data:` 地址，不加入 WAR。
 
+## 点击时会加载哪些代码
+
+Vite 先构建整个扩展。插件再按每个内容脚本的依赖关系选择要合并的文件，交给 esbuild 生成同步执行的 IIFE。浏览器注入脚本时，上面的点击事件就会注册。
+
+- 如果 `reader` 和入口都静态导入了 `store.ts`，`reader` 会随入口一起打包。它的顶层代码在第一次点击时执行，能读到入口已经更新的值。入口文件包含这部分字节，浏览器无需再请求一份 `reader`。
+- 如果 `reader` 不依赖已经打进入口的代码，浏览器在点击时才通过原生 `import()` 请求它。即使有两个按钮都导入 `reader`，它也可以单独成文件。
+
+共享实例的范围是同一个内容脚本的这一次注入。原地热更新会重新执行业务代码。需要跨更新保留的值请通过 `defineContentScript` 的 `data` 传递，React Fast Refresh 另行复用 React 运行时。详见[热更新边界](case-07-content-reload-boundaries.md)。
+
 ## 契约
 
 - 默认的 ISOLATED world 里，内容脚本和它静态依赖中的 `import.meta.url` 换成 `chrome.runtime.getURL(<原 chunk 路径>)`。Vite 用它计算的地址因此仍按原文件位置解析，包括导入的图片、`new URL('./x.png', import.meta.url)` 和 `?inline` 样式里的图片。
@@ -32,7 +41,6 @@ button.addEventListener('click', async () => {
 - MAIN world 没有 `chrome.runtime`。那里的 `import()` 照常工作，单独成文件的懒加载模块里引入的图片也能显示。内容脚本文件里的大图片仍需要 `import.meta`，包括并进内容脚本的懒加载模块引入的图片，Chrome 无法运行这样的脚本，构建会输出警告，Doctor 报告 `CONTENT_SCRIPT_MODULE_SYNTAX`。懒加载模块导入的 CSS 也不会加载，构建同样会警告。
 - 这些地址需要相对的 `base`，模板默认是 `base: './'`。`base: '/'` 或不设置时，JS 里的图片地址会按网页解析，懒加载模块的 CSS 也不会加载，构建会警告并建议改成 `base: './'`。样式里的背景图不受 `base` 影响。
 - `chrome.scripting.executeScript` 和 `registerContentScripts` 注入的脚本按 ISOLATED world 构建。注入 MAIN world 时，用到扩展地址的代码会抛错。
-- 懒加载模块和内容脚本静态导入了同一个模块时，构建把这个懒加载模块并进内容脚本文件，仍在调用 `import()` 时才执行。共用的模块只有一个实例，React 和 `React.lazy` 可以照常使用。和内容脚本不共用模块的懒加载模块单独成文件，从扩展加载。
 - `public/` 里的文件只有被注入样式的 `url()` 引用时才会自动加入 WAR。JS 里直接写的 `public/` 路径需要自己声明 `web_accessible_resources`。
 - `contentScripts: { standalone: false }` 时不做以上改写。
 
@@ -45,10 +53,11 @@ button.addEventListener('click', async () => {
 
 ```bash
 pnpm --filter @vite-react-chrome-extension/plugin run build
+pnpm exec vitest run packages/vite-plugin-chrome-extension/test/content-script-bundling.vitest.ts
 pnpm exec vitest run packages/vite-plugin-chrome-extension/test/content-script-assets.vitest.ts
 pnpm exec vitest run packages/vite-plugin-chrome-extension/test/doctor-content-scripts.vitest.ts
 pnpm run test:browser -- --suite content-script-assets
-node tests/browser/run.mjs --suite content-script-assets-hmr
+node tests/browser/run.mjs --suite content-script-assets-hmr --suite content-hmr --suite react-refresh
 ```
 
 浏览器套件在 Playwright Chromium 中加载构建产物，检查图片、背景图、懒加载模块和样式的实际请求。HTTP 预览不能代替扩展运行时验证。

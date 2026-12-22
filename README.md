@@ -220,10 +220,16 @@ image.src = logo // chrome-extension://<extension id>/assets/...
 button.onclick = async () => (await import('./reader')).open()
 ```
 
+The click handler is ready as soon as Chrome injects the script. `reader` initializes on the first click. Whether it loads as a separate file depends on what it shares with the entry.
+
+| What `reader` imports | What happens on the first click |
+| --- | --- |
+| No static dependencies shared with the entry | Chrome loads a separate ES module from the extension. The plugin lists it and its dependencies in `web_accessible_resources`. |
+| Both `reader` and the entry import `store.ts` | The entry file already contains `reader`. It runs on click and sees the changes the entry made to the same store. |
+
 - Image URLs in JavaScript and the CSS of lazily loaded modules need `base: './'`, which the template already sets. With an absolute `base`, they resolve against the web page and the build prints a warning. Background images in injected stylesheets do not depend on `base`.
 - In the ISOLATED world, CSS imported by a lazily loaded module is added to the page with a `<link>`.
 - The MAIN world has no `chrome.runtime`. There, `import()` works, and so do images imported by lazily loaded modules that stay separate files. Chrome cannot run a content script file that imports an image above the inline limit, directly or through a lazily loaded module folded into it, and CSS imported by lazily loaded modules is not applied. The build warns about both and Doctor reports the first.
-- When a lazily loaded module shares a module with the content script, the build folds it into the content script file, and it still runs only when `import()` is called. The shared module has a single instance, so `React.lazy` works as usual.
 - Scripts injected with `chrome.scripting` are built for the ISOLATED world.
 
 See [images and import() in content scripts](docs/features/case-22-content-script-assets.md) for the full rules.

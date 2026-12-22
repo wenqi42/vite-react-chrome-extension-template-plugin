@@ -220,10 +220,16 @@ image.src = logo // chrome-extension://<扩展 id>/assets/...
 button.onclick = async () => (await import('./reader')).open()
 ```
 
+Chrome 注入脚本时就会注册点击事件。`reader` 要到第一次点击才初始化。它是否单独加载，取决于它和入口共用了哪些代码。
+
+| `reader` 的依赖 | 第一次点击时会发生什么 |
+| --- | --- |
+| 和入口没有共享的静态依赖 | 浏览器从扩展加载独立的 ES 模块。插件自动把它和依赖写进 `web_accessible_resources`。 |
+| 和入口都导入了 `store.ts` | `reader` 的代码已在入口文件里。点击时才运行，读到的是入口刚更新的同一份状态。 |
+
 - JS 里的图片地址和懒加载模块的 CSS 需要 `base: './'`，模板默认就是这样配置的。`base` 是绝对路径时，它们会按网页解析，构建会给出警告。注入样式里的背景图不受 `base` 影响。
 - ISOLATED world 里，懒加载模块导入的 CSS 会以 `<link>` 加到页面上。
 - MAIN world 拿不到 `chrome.runtime`。那里的 `import()` 可以用，单独成文件的懒加载模块里的图片也能显示。内容脚本文件直接引入或通过并进来的懒加载模块引入超过内联上限的图片时，Chrome 无法运行这个脚本，懒加载模块导入的 CSS 也不会生效。构建会对这两种情况给出警告，Doctor 也会报告前一种。
-- 懒加载模块和内容脚本共用某个模块时，构建会把它并进内容脚本文件，调用 `import()` 时才执行。共用的模块只有一个实例，`React.lazy` 可以照常使用。
 - 通过 `chrome.scripting` 注入的脚本按 ISOLATED world 构建。
 
 完整规则见[内容脚本里的图片与 import()](docs/features/case-22-content-script-assets.md)。
