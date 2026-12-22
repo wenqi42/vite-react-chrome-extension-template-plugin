@@ -2,7 +2,26 @@ export const createCommand = 'pnpm dlx @vite-react-chrome-extension/template cre
 
 export const examples = [
   {
+    label: 'popup',
+    sourceFile: 'vite.config.ts',
+    highlight: [2, 2],
+    source: `chromeExtension({
+  pages: { popup: 'index.html' },
+  tailwind: false,
+})`,
+    file: 'dist/manifest.json',
+    output: `"action": {
+  "default_popup": "index.html"
+}`,
+    note: {
+      zh: '把现有的 Vite 页面用作扩展弹窗。根目录的 index.html 继续加载原来的 React 入口和组件。',
+      en: 'Use your existing Vite page as the popup. The root index.html still loads your React entry and components.',
+    },
+    section: 'existing-popup',
+  },
+  {
     label: 'executeScript',
+    sourceFile: 'src/background.ts',
     highlight: [3, 3],
     source: `chrome.scripting.executeScript({
   target: { tabId },
@@ -21,6 +40,7 @@ export const examples = [
   },
   {
     label: 'registerContentScripts',
+    sourceFile: 'src/background.ts',
     highlight: [4, 4],
     source: `chrome.scripting.registerContentScripts([{
   id: 'reader',
@@ -41,6 +61,7 @@ export const examples = [
   },
   {
     label: 'permissions',
+    sourceFile: 'vite.config.ts + src/background.ts',
     highlight: [2, 3],
     source: `// vite.config.ts
 manifest: { permissions: ['activeTab'] }
@@ -68,7 +89,7 @@ export const home = {
     title: 'Chrome 扩展开发脚手架',
     slogan: 'Write less manifest.',
     description: '用 Vite、React 和 TypeScript 开发 Chrome 扩展，写更少的 Manifest 配置。',
-    summary: '模板自带弹窗、设置页、侧栏、DevTools 页和后台。插件自动发现页面入口、推导常用权限并改写脚本路径。',
+    summary: '用 React 模板新建扩展，或把已有 Vite 项目的首页用作弹窗。插件自动发现页面入口、推导常用权限并改写脚本路径。',
     meta: '基于 Vite 的 Chrome 扩展开发脚手架，自带 React + TypeScript 模板，自动发现页面、推导常用 API 权限并处理脚本路径。',
     create: '新建 React 项目',
     install: '接入已有 Vite 项目',
@@ -101,7 +122,7 @@ export const home = {
     title: 'Chrome extension starter',
     slogan: 'Write less manifest.',
     description: 'Build Chrome extensions with Vite, React and TypeScript.',
-    summary: 'The template includes popup, options, side panel and DevTools pages and a background worker. The build discovers pages, infers common API permissions and resolves script paths.',
+    summary: 'Start with the React template or use an existing Vite page as your popup. The plugin discovers pages, infers common API permissions and rewrites script paths.',
     meta: 'A Vite starter for Chrome extensions with a React and TypeScript template, automatic page discovery, permission inference and script path rewriting.',
     create: 'Start with React',
     install: 'Add to a Vite project',

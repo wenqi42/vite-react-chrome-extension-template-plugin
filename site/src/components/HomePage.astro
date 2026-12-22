@@ -22,7 +22,7 @@ const t = ui[lang]
     <p class="home-summary">{c.summary}</p>
     <div class="start-links">
       <a class="btn btn-primary" href={href(lang, 'guide', 'quick-start')}>{c.create} →</a>
-      <a class="inline-link" href={href(lang, 'guide', 'install')}>{c.install} →</a>
+      <a class="inline-link" href={href(lang, 'guide', 'existing-popup')}>{c.install} →</a>
     </div>
   </header>
 
@@ -56,7 +56,7 @@ const t = ui[lang]
           <input type="radio" name="build-example" id={`choice-${i}`} checked={i === 0} aria-controls={`example-${i}`} />
           <label for={`choice-${i}`}>{example.label}</label>
           <div class="example-result" id={`example-${i}`}>
-            <CodeBlock filename={example.label === 'permissions' ? 'vite.config.ts + src/background.ts' : 'src/background.ts'} code={example.source} highlight={example.highlight[0]} />
+            <CodeBlock filename={example.sourceFile} code={example.source} highlight={example.highlight[0]} />
             <CodeBlock filename={example.file} code={example.output} highlight={example.highlight[1]} />
             <p>{example.note[lang]} <a class="inline-link" href={href(lang, 'guide', example.section)}>{c.details} →</a></p>
           </div>

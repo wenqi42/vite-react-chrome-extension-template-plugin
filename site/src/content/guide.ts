@@ -14,6 +14,21 @@ const projectTree = `my-extension/
 ├─ pnpm-workspace.yaml
 └─ package.json`
 
+const popupConfig = `import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import chromeExtension from '@vite-react-chrome-extension/plugin'
+
+export default defineConfig({
+  base: './',
+  plugins: [
+    react(),
+    chromeExtension({
+      pages: { popup: 'index.html' },
+      tailwind: false,
+    }),
+  ],
+})`
+
 const readerConfig = `import { defineConfig } from 'vite'
 import chromeExtension, { defineBackground } from '@vite-react-chrome-extension/plugin'
 
@@ -120,11 +135,11 @@ function buildGuide(lang: Lang): DocsContent {
   return {
     meta: {
       title: t('创建 Chrome 扩展或接入 Vite | Vite React Chrome Extension', 'Start a Chrome extension or add the plugin to Vite | Vite React Chrome Extension'),
-      description: t('创建 React 扩展，或用已有的 Vite 项目实现点击图标开启阅读模式。检查构建路径、权限和开发更新。', 'Create a React extension or build a reader mode in an existing Vite project. Check script paths, permissions and reload behavior.'),
+      description: t('创建 React 扩展，把已有 Vite 页面用作弹窗，或点击扩展图标注入阅读模式脚本。', 'Start a React extension, use an existing Vite page as the popup or inject a reader script on a toolbar click.'),
     },
     eyebrow: 'Chrome MV3',
     title: t('使用指南', 'Getting started'),
-    intro: t('新项目从第一节开始。已有 Vite 项目可以直接看第二节，用三个文件做一个点击图标才生效的阅读模式。', 'Start with the React template below, or skip to the second section to build a click-to-read extension in an existing Vite project.'),
+    intro: t('新项目从 React 模板开始。已有 Vite 项目可以直接用原来的页面做弹窗，也可以让后台在点击图标时注入阅读模式脚本。', 'Start with the React template or add the plugin to an existing Vite project. Choose whether a toolbar click opens your page or runs a reader script.'),
     sections: [
       {
         id: 'quick-start', code: '01', title: t('新建 React 扩展', 'Start with React'),
@@ -141,7 +156,22 @@ function buildGuide(lang: Lang): DocsContent {
         ],
       },
       {
-        id: 'install', code: '02', title: t('接入已有 Vite 项目', 'Add to a Vite project'),
+        id: 'existing-popup', code: '02', title: t('把已有 Vite 页面用作弹窗', 'Reuse a Vite page as the popup'),
+        summary: t('假设你用 Vite 和 React 写了一个计数器，根目录的 `index.html` 加载 `src/main.tsx`。保留这两个文件和原来的组件，在项目里安装插件。', 'Suppose your Vite counter loads `src/main.tsx` from the root `index.html`. Keep both files and your React components in place. Install the plugin in that project.'),
+        blocks: [
+          { kind: 'commands', lines: ['pnpm add -D @vite-react-chrome-extension/plugin @types/chrome'] },
+          { kind: 'text', text: t('在现有 `vite.config.ts` 的插件列表里加上 `chromeExtension()`。保留 `react()` 和其他插件，用 `tailwind: false` 沿用项目自己的样式处理方式。', 'Add `chromeExtension()` alongside `react()` and your other plugins in `vite.config.ts`. Set `tailwind: false` to keep your existing CSS setup.') },
+          { kind: 'code', filename: 'vite.config.ts', code: popupConfig },
+          { kind: 'commands', lines: ['pnpm exec vite build', doctor] },
+          { kind: 'list', items: [
+            t('打开 `dist/manifest.json`，确认 `action.default_popup` 为 `index.html`。', 'Check that `action.default_popup` in `dist/manifest.json` points to `index.html`.'),
+            t('在 `chrome://extensions` 开启开发者模式，点击「加载已解压的扩展程序」，选择 `dist`。点击扩展图标，试试原来的计数按钮。', 'Enable Developer mode at `chrome://extensions`, click Load unpacked and select `dist`. Open the extension from the toolbar and try the counter button.'),
+          ] },
+          { kind: 'note', text: t('指定 `pages` 会替代页面自动发现。需要设置页时，也把它列在 `pages` 里。要让工具栏图标直接执行脚本，请看[阅读模式](#install)。', 'An explicit `pages` map replaces page discovery. Include your options page in the map if needed. To run a script directly on a toolbar click, see [reader mode](#install).') },
+        ],
+      },
+      {
+        id: 'install', code: '03', title: t('点击图标开启阅读模式', 'Run reader mode on click'),
         summary: t('做一个阅读模式扩展。用户点击工具栏图标后，扩展把当前网页的正文宽度限制为 `70ch`。这个例子只用原生 DOM。', 'Build a reader mode that limits the body of the current page to `70ch` when you click the toolbar icon. The example uses plain DOM APIs.'),
         blocks: [
           { kind: 'text', text: t('已安装 0.1.x 的项目请看[升级到 v0.2.0](#upgrade-0-2)，可以保留已有的脚本路径。', 'Already on 0.1.x? Follow [Upgrading to v0.2.0](#upgrade-0-2) to keep your existing script paths.') },
@@ -160,7 +190,7 @@ function buildGuide(lang: Lang): DocsContent {
         ],
       },
       {
-        id: 'dynamic-scripts', code: '03', title: t('点击注入与按站注册', 'Inject or register'),
+        id: 'dynamic-scripts', code: '04', title: t('点击注入与按站注册', 'Inject or register'),
         summary: t('上一节只改当前标签页。如果用户想在某个网站始终使用阅读模式，可以复用 `reader.ts`，把 worker 改为注册脚本。', 'The click handler affects the current tab once. To run reader mode on future visits to one site, reuse `reader.ts` and register it from the worker.'),
         blocks: [
           { kind: 'text', text: t('在 `manifest` 中声明 `host_permissions: ["https://example.com/*"]`。下面的版本不依赖点击授权，可移除只为点击示例添加的 `activeTab`。', 'Declare `host_permissions: ["https://example.com/*"]` in `manifest`. You can remove `activeTab` if you only needed it for the click handler.') },
@@ -176,7 +206,7 @@ function buildGuide(lang: Lang): DocsContent {
         ],
       },
       {
-        id: 'permissions', code: '04', title: t('权限从哪里来', 'Trace permissions'),
+        id: 'permissions', code: '05', title: t('权限从哪里来', 'Trace permissions'),
         summary: t('回到点击版 Reader。配置里只写了 `activeTab`，为什么打包后还有 `scripting`？', 'The click version of Reader only declares `activeTab`. Where did `scripting` come from?'),
         blocks: [
           { kind: 'commands', lines: [doctor] },
@@ -193,7 +223,7 @@ function buildGuide(lang: Lang): DocsContent {
         ],
       },
       {
-        id: 'cli', code: '05', title: t('脚手架参数', 'CLI flags'),
+        id: 'cli', code: '06', title: t('脚手架参数', 'CLI flags'),
         summary: t('需要在脚本中创建项目时，把四项选择全部写明就能跳过提问。', 'Specify all four choices to create a project without interactive prompts.'),
         blocks: [
           { kind: 'commands', lines: [`${createCommand} --eslint --prettier --no-tailwind --css`] },
@@ -207,7 +237,7 @@ function buildGuide(lang: Lang): DocsContent {
         limits: [t('目录名使用小写 npm 包名。目标必须为空或尚不存在，参数冲突或创建取消时不会写入半成品。', 'Use a lowercase npm package name and a new or empty directory. Conflicting options and cancelled prompts leave no partial project.')],
       },
       {
-        id: 'project-structure', code: '06', title: t('模板目录', 'Template layout'),
+        id: 'project-structure', code: '07', title: t('模板目录', 'Template layout'),
         summary: t('以下是选择 CSS 后生成的项目。每个页面有自己的 HTML、React 入口和样式表。', 'With CSS selected, each extension page gets its own HTML, React entry and stylesheet.'),
         blocks: [
           { kind: 'code', filename: 'my-extension', code: projectTree },
@@ -219,7 +249,7 @@ function buildGuide(lang: Lang): DocsContent {
         ],
       },
       {
-        id: 'plugin-api', code: '07', title: t('插件选项', 'Plugin options'),
+        id: 'plugin-api', code: '08', title: t('插件选项', 'Plugin options'),
         summary: t('把这些选项传给 `chromeExtension()`。输出目录由 Vite 的 `build.outDir` 控制，默认是 `dist`。', 'Pass these options to `chromeExtension()`. Set the output folder with Vite’s `build.outDir`, which defaults to `dist`.'),
         blocks: [
           { kind: 'table', head: [t('选项', 'Option'), t('用法', 'Usage')], monoCols: [0], rows: [
@@ -238,7 +268,7 @@ function buildGuide(lang: Lang): DocsContent {
         ],
       },
       {
-        id: 'workflow', code: '08', title: t('保存代码后', 'After a save'),
+        id: 'workflow', code: '09', title: t('保存代码后', 'After a save'),
         summary: t('开发时让 `vite` 保持运行。只有构建成功，插件才会替换输出并通知 Chrome。', 'Keep `vite` running. Only a successful build replaces the output and notifies Chrome.'),
         blocks: [
           { kind: 'table', head: [t('改动', 'Change'), t('结果', 'Result')], rows: [
@@ -251,7 +281,7 @@ function buildGuide(lang: Lang): DocsContent {
         limits: [t('开发服务器在相同地址重启时会重连。端口或协议改变后，重新加载开发扩展。', 'The client reconnects after a restart at the same address. Reload the development extension if the port or protocol changes.')],
       },
       {
-        id: 'content-hmr', code: '09', title: t('保留网页里的草稿', 'Keep a draft with HMR'),
+        id: 'content-hmr', code: '10', title: t('保留网页里的草稿', 'Keep a draft with HMR'),
         summary: t('这是一个独立的静态脚本示例。让 Chrome 在 example.com 注入输入框，再试着修改占位文字。', 'This separate example injects a text field on example.com with a static content script. Try changing the placeholder.'),
         blocks: [
           { kind: 'code', filename: 'vite.config.ts', code: hmrConfig },
@@ -262,7 +292,7 @@ function buildGuide(lang: Lang): DocsContent {
         limits: [t('稳定的 ID 和清理逻辑都需要自己提供。React 项目请看 [Fast Refresh 的条件](/features/#react-refresh)。', 'Provide a stable ID and clean up your side effects. For React, check the [Fast Refresh requirements](/en/features/#react-refresh).')],
       },
       {
-        id: 'verify', code: '10', title: t('发布前检查', 'Before release'),
+        id: 'verify', code: '11', title: t('发布前检查', 'Before release'),
         summary: t('停止开发服务器，再构建生产版本。下列命令适用于脚手架生成的项目。', 'Stop the dev server and create a production build. Run these commands in a generated project.'),
         blocks: [
           { kind: 'commands', lines: ['pnpm run build', 'pnpm run doctor'] },
@@ -273,7 +303,7 @@ function buildGuide(lang: Lang): DocsContent {
         ],
       },
       {
-        id: 'upgrade-0-2', code: '11', title: t('升级到 v0.2.0', 'Upgrading to v0.2.0'),
+        id: 'upgrade-0-2', code: '12', title: t('升级到 v0.2.0', 'Upgrading to v0.2.0'),
         summary: t('旧版顶层 `contentScripts` 数组会导致构建失败。把数组移到现有的 `manifest.content_scripts`，保留原来的路径、匹配范围和注入时机。', 'A top-level `contentScripts` array now fails the build. Move it into your existing `manifest.content_scripts` and keep the paths, matches and injection timing.'),
         blocks: [
           { kind: 'commands', lines: ['pnpm add -D @vite-react-chrome-extension/plugin@0.2.0'] },
@@ -290,7 +320,7 @@ function buildGuide(lang: Lang): DocsContent {
         ],
       },
       {
-        id: 'faq', code: '12', title: t('排查问题', 'Troubleshooting'),
+        id: 'faq', code: '13', title: t('排查问题', 'Troubleshooting'),
         summary: t('先看构建产物，再检查 Chrome 加载的是哪个目录。', 'Start with the files on disk and confirm which directory Chrome loaded.'),
         blocks: [
           { kind: 'table', head: [t('现象', 'Symptom'), t('检查项', 'What to check')], rows: [

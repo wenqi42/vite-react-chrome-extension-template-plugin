@@ -6,7 +6,9 @@
 
 基于 Vite 的 Chrome 扩展开发脚手架，内置 React + TypeScript 模板，自动推导常用权限、解析脚本路径，写更少的 Manifest 配置。
 
-[在线示例与文档](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/) · [接入已有项目](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/guide/#install) · [React 示例](examples/basic-extension) · [原生 DOM 示例](examples/vanilla-extension)
+**已经有 Vite 项目？** [把现有的 `index.html` 用作扩展弹窗](#接入现有-vite-项目)，保留原来的目录、组件和框架插件。
+
+[在线示例与文档](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/) · [接入已有项目](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/guide/#existing-popup) · [React 示例](examples/basic-extension) · [原生 DOM 示例](examples/vanilla-extension)
 
 **[v0.2.0 发布说明与迁移示例](docs/releases/v0.2.0.zh-CN.md)** · 静态脚本可以直接放进 `modules/contentScripts/`。旧项目请把 `contentScripts` 数组移到 `manifest.content_scripts`。
 
@@ -115,11 +117,40 @@ ESLint、Prettier、Tailwind CSS 和样式预处理器可以独立选择。CLI �
 
 ## 接入现有 Vite 项目
 
-保留项目现有的框架插件即可。下例只需 worker，关闭了内置 Tailwind 集成。
+### 把现有页面用作弹窗
+
+假设你用 Vite + React 写了一个计数器，根目录的 `index.html` 加载 `src/main.tsx`。直接在这个项目里安装插件，两个文件都可以留在原位。
 
 ```bash
 pnpm add -D @vite-react-chrome-extension/plugin @types/chrome
 ```
+
+在现有 `vite.config.ts` 中保留 `react()` 和其他插件，加入 `chromeExtension()`。这个例子用 `tailwind: false` 保留项目自己的样式处理方式。
+
+```ts
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import chromeExtension from '@vite-react-chrome-extension/plugin'
+
+export default defineConfig({
+  base: './',
+  plugins: [
+    react(),
+    chromeExtension({
+      pages: { popup: 'index.html' },
+      tailwind: false,
+    }),
+  ],
+})
+```
+
+运行 `pnpm exec vite build`，在 `chrome://extensions` 开启开发者模式，加载已解压的 `dist` 目录。点击扩展图标就能打开原来的计数器。插件会在 `dist/manifest.json` 中写入 `"action": { "default_popup": "index.html" }`。
+
+`pages` 会替代目录自动发现。需要设置页时，把它也列在 `pages` 里。如果以后想[从弹窗注入脚本](#动态-content-script)，可以在 `chrome.scripting.executeScript()` 的 `files` 里直接写 `['./reader.ts']`，插件会编译脚本并改写路径。
+
+### 点击图标直接开启阅读模式
+
+这是另一种工具栏行为。要让后台收到 `chrome.action.onClicked`，请移除弹窗配置。下面的配置用 `pages: false` 关闭页面发现。
 
 ```ts
 import { defineConfig } from 'vite'
@@ -137,6 +168,7 @@ export default defineConfig({
   plugins: [
     chromeExtension({
       manifest,
+      pages: false,
       background: defineBackground('src/background.ts'),
       tailwind: false,
     }),

@@ -109,6 +109,7 @@ export const features: Record<Lang, DocsContent> = {
         title: '页面入口发现',
         summary: '插件会查找 `modules` 下各页面的 `index.html`。例如添加 `modules/options/index.html` 后，Chrome 就能从扩展管理页打开选项页。',
         blocks: [
+          { kind: 'text', text: '已有 Vite 项目可以用 `pages: { popup: "index.html" }` 把根目录的首页设为弹窗。保留原来的组件和入口文件，见[复用现有页面的完整示例](/guide/#existing-popup)。' },
           {
             kind: 'table',
             head: ['目录', '写进 Manifest 的字段'],
@@ -426,6 +427,7 @@ export const features: Record<Lang, DocsContent> = {
         title: 'Page entry discovery',
         summary: 'The plugin looks for `index.html` files under `modules`. For example, add `modules/options/index.html` to make your settings page available from Chrome’s extension manager.',
         blocks: [
+          { kind: 'text', text: 'Already using Vite? Set `pages: { popup: "index.html" }` to open the root page as your popup. Keep your components and entry file in place. See the [full popup example](/en/guide/#existing-popup).' },
           {
             kind: 'table',
             head: ['Directory', 'Manifest field'],

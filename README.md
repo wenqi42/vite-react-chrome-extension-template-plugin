@@ -6,7 +6,9 @@
 
 A Vite starter for Chrome extensions with a React and TypeScript template, automatic permission inference and script path resolution.
 
-[Docs and examples](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/) · [Existing Vite project](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#install) · [React example](examples/basic-extension) · [Plain DOM example](examples/vanilla-extension)
+**Already using Vite?** [Use your existing `index.html` as the extension popup](#add-it-to-an-existing-vite-project) and keep your folders, components and framework plugins.
+
+[Docs and examples](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/) · [Existing Vite project](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#existing-popup) · [React example](examples/basic-extension) · [Plain DOM example](examples/vanilla-extension)
 
 **[v0.2.0 release notes and migration](docs/releases/v0.2.0.md)** · Put static scripts in `modules/contentScripts/` or move your old `contentScripts` array to `manifest.content_scripts`.
 
@@ -115,11 +117,40 @@ The stylesheet choice applies to all four page modules, and page stylesheets are
 
 ## Add it to an existing Vite project
 
-Keep your existing framework plugins. This worker example disables the built-in Tailwind integration.
+### Use an existing page as the popup
+
+Suppose you built a counter with Vite and React. Your root `index.html` loads `src/main.tsx`. Install the plugin in that project and leave both files in place.
 
 ```bash
 pnpm add -D @vite-react-chrome-extension/plugin @types/chrome
 ```
+
+Add `chromeExtension()` alongside `react()` and your other plugins in `vite.config.ts`. This example sets `tailwind: false` to keep your existing CSS setup.
+
+```ts
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import chromeExtension from '@vite-react-chrome-extension/plugin'
+
+export default defineConfig({
+  base: './',
+  plugins: [
+    react(),
+    chromeExtension({
+      pages: { popup: 'index.html' },
+      tailwind: false,
+    }),
+  ],
+})
+```
+
+Run `pnpm exec vite build`. At `chrome://extensions`, enable Developer mode, click **Load unpacked** and select `dist`. Click the extension icon to open your counter. The plugin writes `"action": { "default_popup": "index.html" }` to `dist/manifest.json`.
+
+An explicit `pages` map replaces directory discovery. Include your options page in the map if you need one. To [inject a script from the popup](#dynamic-content-scripts), pass `files: ['./reader.ts']` directly to `chrome.scripting.executeScript()`. The plugin builds the script and rewrites the path.
+
+### Start reader mode on a toolbar click
+
+This example gives the toolbar icon a different job. Remove the popup so the worker receives `chrome.action.onClicked`. The configuration below sets `pages: false` to disable page discovery.
 
 ```ts
 import { defineConfig } from 'vite'
@@ -137,6 +168,7 @@ export default defineConfig({
   plugins: [
     chromeExtension({
       manifest,
+      pages: false,
       background: defineBackground('src/background.ts'),
       tailwind: false,
     }),
