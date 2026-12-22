@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, existsSync, readdirSync } from 'node:fs'
+import { mkdtempSync, readFileSync, existsSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -9,6 +9,35 @@ import { spawnSync } from 'node:child_process'
 const cli = fileURLToPath(new URL('../bin/create.js', import.meta.url))
 const run = (cwd: string, args: string[], input = '') =>
   spawnSync(process.execPath, [cli, 'create', ...args], { cwd, input, encoding: 'utf8' })
+
+for (const [style, args, input] of [
+  ['css', ['demo', '--css', '--no-tailwind', '--no-eslint', '--no-prettier'], ''],
+  ['less', [], 'demo\ny\nn\ny\nless\n'],
+  ['sass', ['demo', '--sass', '--tailwind', '--eslint', '--prettier'], ''],
+] as const) {
+  test(`generated ${style} project provides Doctor after the build`, (t) => {
+    const cwd = mkdtempSync(path.join(tmpdir(), 'extension-doctor-cli-'))
+    t.after(() => rmSync(cwd, { recursive: true, force: true }))
+    const result = run(cwd, [...args], input)
+    assert.equal(result.status, 0, result.stderr)
+    const pkg = JSON.parse(readFileSync(path.join(cwd, 'demo', 'package.json'), 'utf8'))
+    const template = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
+    const plugin = '@vite-react-chrome-extension/plugin'
+    const versions = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']
+      .flatMap((field) => Object.hasOwn(pkg[field] ?? {}, plugin) ? [pkg[field][plugin]] : [])
+    const steps = result.stdout.split(/\r?\n/).map((line) => line.trim())
+    assert.equal(pkg.type, 'module')
+    assert.deepEqual({
+      versions,
+      doctor: pkg.scripts.doctor,
+      steps: steps.filter((step) => step === 'pnpm run build' || step === 'pnpm run doctor'),
+    }, {
+      versions: [template.version],
+      doctor: 'chrome-extension-doctor --dist dist --json',
+      steps: ['pnpm run build', 'pnpm run doctor'],
+    })
+  })
+}
 
 for (const eslint of [false, true]) {
   for (const prettier of [false, true]) {

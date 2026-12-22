@@ -1,9 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parse, type ParserPlugin } from "@babel/parser";
-import type { Node } from "@babel/types";
+import { traverse } from "@babel/core";
+import type { Identifier, Node } from "@babel/types";
 import MagicString from "magic-string";
 import type { ConfigEnv, Plugin, ResolvedConfig, UserConfig } from "vite";
+import { contentHmrDirectory, EXTENSION_URL_PREFIX } from "./content-hmr.js";
 import { DEV_BUILD, configureExtensionDevServer, copyDevConfig } from "./dev.js";
 
 /**
@@ -19,11 +21,19 @@ async function loadTailwindPostcss() {
   }
 }
 
-export interface ManifestContentScript extends Record<string, unknown> {
+export interface ManifestContentScript {
+  /** Defaults to HTTP and HTTPS. A non-empty allResourceMatch takes precedence. */
   matches?: string[];
   js?: string[];
   css?: string[];
   world?: "ISOLATED" | "MAIN";
+  run_at?: "document_start" | "document_end" | "document_idle";
+  all_frames?: boolean;
+  match_about_blank?: boolean;
+  match_origin_as_fallback?: boolean;
+  exclude_matches?: string[];
+  include_globs?: string[];
+  exclude_globs?: string[];
 }
 
 export interface ContentScriptsBuildOptions {
@@ -35,13 +45,14 @@ export interface ContentScriptsBuildOptions {
   /** Replace opt-in content scripts in place during development. */
   hmr?: boolean;
   /**
-   * Source entries injected at runtime with `chrome.scripting`. They are built
+   * `true` keeps automatic import() and chrome.scripting discovery (the default).
+   * Pass additional source entries injected at runtime with `chrome.scripting`. They are built
    * as standalone scripts with stable `scripts/<id>.js` names and listed in
    * `chrome-extension-dynamic-scripts.json`; they are never written to
    * `manifest.content_scripts`. Use an array for file-derived ids or a record
    * for explicit ids.
    */
-  dynamic?: string[] | Record<string, string>;
+  dynamic?: true | string[] | Record<string, string>;
 }
 
 export interface BackgroundBuildOptions {
@@ -66,9 +77,10 @@ export interface ChromeExtensionOptions {
   pageRoot?: string;
   background?: string | BackgroundBuildOptions;
   popup?: string;
-  contentScripts?:
-    | Array<ManifestContentScript>
-    | ContentScriptsBuildOptions;
+  /** Build options only. Declare static scripts in manifest.content_scripts. */
+  contentScripts?: ContentScriptsBuildOptions;
+  /** Override site matches for content scripts and resource groups. Empty keeps per-entry rules. */
+  allResourceMatch?: string[];
   autoPermissions?: boolean;
   outDir?: string;
   /** Enable Tailwind CSS 4 compilation in dev and build (default: true). */
@@ -82,6 +94,8 @@ export interface ChromeExtensionOptions {
 export interface Manifest extends Record<string, unknown> {
   permissions?: string[];
   icons?: Record<string, string>;
+  /** A non-empty list replaces directory discovery under modules/contentScripts. */
+  content_scripts?: ManifestContentScript[];
 }
 
 export type ManifestFactory = (
@@ -131,11 +145,13 @@ export function defineBackground(
   };
 }
 
+const DEFAULT_MATCHES = ["http://*/*", "https://*/*"];
+
 export function defineDynamicResource(
   options: Omit<WebAccessibleResourceByMatch, "resources"> = {},
 ): WebAccessibleResourceByMatch {
   return {
-    matches: ["http://*/*", "https://*/*"],
+    matches: [...DEFAULT_MATCHES],
     ...options,
     resources: [DYNAMIC_RESOURCE],
   };
@@ -325,7 +341,7 @@ function manifestSourceReferences(manifest: Manifest): ManifestReference[] {
     ({ field, value }) =>
       !field.includes(".icons.") &&
       !field.includes(".web_accessible_resources") &&
-      /\.(?:html|css|cjs|mjs|js|jsx|ts|tsx|vue|svelte)$/i.test(value),
+      /\.(?:html|css|[cm]?[jt]sx?|vue|svelte)$/i.test(value),
   );
 }
 
@@ -520,12 +536,14 @@ type BundleItem = {
   facadeModuleId?: string | null;
   originalFileName?: string | null;
   code?: string;
+  source?: string | Uint8Array;
   imports?: string[];
   dynamicImports?: string[];
   referencedFiles?: string[];
   modules?: Record<string, { renderedLength?: number }>;
   viteMetadata?: {
     importedCss?: Iterable<string>;
+    importedAssets?: Iterable<string>;
   };
 };
 
@@ -584,6 +602,48 @@ const CSS_SOURCE = /\.css$/i;
 const TYPESCRIPT_SOURCE = /\.(?:[cm]?tsx?)$/i;
 export const DYNAMIC_CSS_PLACEHOLDER = "__chrome_extension_dynamic_css__:";
 
+const ASSET_ONLY_ENTRY = "\0chrome-extension:assets";
+
+export const CONTENT_DIRECTORY = "modules/contentScripts";
+
+export function discoverContentFiles(root: string, manifest: Manifest, dynamic: DynamicScriptEntry[]) {
+  const files: string[] = [];
+  const assets: string[] = [];
+  if (manifest.content_scripts?.length) return { files, assets };
+  const declared = new Set(dynamic.map((entry) => entry.absolute));
+  const visit = (dir: string) => {
+    for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, item.name);
+      if (item.name.startsWith(".") || item.name === "node_modules" || declared.has(file)) continue;
+      if (item.isDirectory()) visit(file);
+      if (!item.isFile() || /\.d\.[cm]?ts$|\.map$/i.test(file)) continue;
+      const relative = path.relative(root, file).split(path.sep).join("/");
+      if (SCRIPT_SOURCE.test(file) || CSS_SOURCE.test(file)) files.push(relative);
+      else assets.push(relative);
+    }
+  };
+  const dir = path.resolve(root, CONTENT_DIRECTORY);
+  if (fs.lstatSync(path.dirname(dir), { throwIfNoEntry: false })?.isDirectory() &&
+      fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) visit(dir);
+  return { files: files.sort(), assets: assets.sort() };
+}
+
+function withContentFiles(manifest: Manifest, files: string[], override?: string[]): Manifest {
+  const scripts = manifest.content_scripts;
+  if (scripts !== undefined && !Array.isArray(scripts)) return manifest;
+  if (!scripts && !files.length) return manifest;
+  const entries: ManifestContentScript[] = (scripts || []).map((entry: ManifestContentScript) =>
+    entry && typeof entry === "object" && !Array.isArray(entry)
+      ? { ...entry, matches: override ?? entry.matches ?? DEFAULT_MATCHES } : entry,
+  );
+  if (files.length) {
+    const js = files.filter((file) => SCRIPT_SOURCE.test(file));
+    const css = files.filter((file) => CSS_SOURCE.test(file));
+    entries.push({ matches: override ?? DEFAULT_MATCHES, ...(js.length && { js }), ...(css.length && { css }) });
+  }
+  return { ...manifest, content_scripts: entries };
+}
+
 function dynamicIdFor(absolute: string) {
   const id = path.basename(absolute).replace(/\.[^.]+$/, "").replace(/\W+/g, "-");
   return /^[a-zA-Z0-9]/.test(id) ? id : `script-${id}`;
@@ -597,7 +657,7 @@ export function dynamicScriptEntries(
   root: string,
   dynamic: ContentScriptsBuildOptions["dynamic"],
 ): DynamicScriptEntry[] {
-  if (!dynamic) return [];
+  if (!dynamic || dynamic === true) return [];
   const declared: Array<[string, string]> = Array.isArray(dynamic)
     ? dynamic.map((source) => [path.basename(source).replace(/\.[^.]+$/, ""), source])
     : Object.entries(dynamic);
@@ -764,11 +824,14 @@ export interface DynamicScriptOutput {
  * Resolves built outputs for dynamic entries, grouped by id. A script and its
  * stylesheet share an id when they share a base name. `css` lists stylesheets
  * `chrome.scripting` can inject, `dependencies` are the files that must stay
- * web accessible.
+ * web accessible, including what scripts and stylesheets request at runtime.
  */
 export function dynamicScriptOutputs(
   entries: DynamicScriptEntry[],
   bundle: BundleLike,
+  imports?: ReadonlyMap<string, readonly string[]>,
+  publicDir?: string | false,
+  root = process.cwd(),
 ): Record<string, DynamicScriptOutput> {
   const outputs: Record<string, DynamicScriptOutput> = {};
   for (const entry of entries) {
@@ -776,13 +839,16 @@ export function dynamicScriptOutputs(
     const output = entry.kind === "css"
       ? Object.values(bundle).find(
           (item) => item.type === "asset" && typeof item.name === "string" && item.name.replace(/\.css$/, "") === chunkName,
-        )?.fileName
+        )?.fileName ?? outputPathForSource(entry.absolute, root, bundle)
       : entry.output;
     if (!output) continue;
     const normalized = output.replaceAll(path.sep, "/");
     const dependencies = entry.kind === "css"
       ? []
       : contentScriptDependencyFiles(output, bundle).map((file) => file.replaceAll(path.sep, "/"));
+    const runtime = entry.kind === "css"
+      ? stylesheetFiles(output, bundle, publicDir)
+      : contentScriptRuntimeFiles(output, bundle, imports, publicDir);
     const current = outputs[entry.id] ?? { js: [], css: [], dependencies: [] };
     outputs[entry.id] = {
       js: [...new Set([...current.js, ...(entry.kind === "css" ? [] : [normalized])])],
@@ -790,7 +856,10 @@ export function dynamicScriptOutputs(
         ...current.css,
         ...(entry.kind === "css" ? [normalized] : dependencies.filter((file) => file.endsWith(".css"))),
       ])].sort(),
-      dependencies: [...new Set([...current.dependencies, ...dependencies])],
+      dependencies: [...new Set([
+        ...current.dependencies,
+        ...runtime.map((file) => file.replaceAll(path.sep, "/")),
+      ])],
     };
   }
   return outputs;
@@ -844,6 +913,195 @@ const REACT_PERSIST_PACKAGES = ["react", "react-dom", "scheduler", "react-refres
 /** Virtual module that installs the React Refresh preamble before React evaluates. */
 export const REACT_REFRESH_PREAMBLE_ID = "\0chrome-extension-react-refresh-preamble";
 
+/** Placeholder Vite writes for the dependency list of a dynamic import. */
+const VITE_PRELOAD_MARKER = "__VITE_PRELOAD__";
+
+interface StandaloneScriptReport {
+  /** Inlined chunks whose `import.meta` stays unresolved in the MAIN world. */
+  unresolvedMeta: Set<string>;
+  /** Stylesheets of lazily imported chunks that the script cannot load. */
+  skippedStyles: Set<string>;
+}
+
+interface StandaloneScriptOptions {
+  /** Per-registration URL base for assets that change during in-place updates. */
+  hmrDirectory?: string;
+  /**
+   * World the script runs in. Only the ISOLATED world has `chrome.runtime`,
+   * which resolves extension URLs for `import.meta.url` and lazy stylesheets.
+   */
+  world?: "ISOLATED" | "MAIN";
+  /** Static imports of each chunk, recorded before standalone output cleared them. */
+  imports?: ReadonlyMap<string, readonly string[]>;
+  report?: StandaloneScriptReport;
+}
+
+type SourceEdit = { start: number; end: number; text: string };
+
+/** Visit every Babel node once, parents before children, without recursion. */
+function walkAst(root: unknown, visit: (node: Node) => void) {
+  const stack: unknown[] = [root];
+  while (stack.length > 0) {
+    const value = stack.pop();
+    if (!value || typeof value !== "object") continue;
+    if (Array.isArray(value)) {
+      for (let index = value.length - 1; index >= 0; index -= 1) stack.push(value[index]);
+      continue;
+    }
+    if (typeof (value as { type?: unknown }).type !== "string") continue;
+    visit(value as Node);
+    for (const [key, child] of Object.entries(value)) {
+      if (key !== "loc" && key !== "extra" && !key.endsWith("Comments") && child && typeof child === "object") {
+        stack.push(child);
+      }
+    }
+  }
+}
+
+function dynamicImportSource(node: Node): Node | undefined {
+  if (node.type === "ImportExpression") return node.source;
+  if (node.type === "CallExpression" && node.callee.type === "Import") return node.arguments[0] as Node | undefined;
+  return undefined;
+}
+
+function firstDynamicImport(root: unknown): Node | undefined {
+  let found: Node | undefined;
+  walkAst(root, (node) => {
+    if (!found && dynamicImportSource(node)) found = node;
+  });
+  return found;
+}
+
+function isImportMetaUrl(node: Node | null | undefined): node is Node & { object: Node } {
+  if (node?.type !== "MemberExpression" && node?.type !== "OptionalMemberExpression") return false;
+  if (node.object.type !== "MetaProperty" || node.object.meta.name !== "import") return false;
+  return node.computed
+    ? node.property.type === "StringLiteral" && node.property.value === "url"
+    : node.property.type === "Identifier" && node.property.name === "url";
+}
+
+/**
+ * Stylesheets Vite would preload for a dynamic import: the CSS of the target
+ * chunk and of its static imports, dependencies first.
+ */
+function lazyStylesheets(
+  target: string,
+  owner: string,
+  bundle: BundleLike,
+  imports?: ReadonlyMap<string, readonly string[]>,
+  loaded?: ReadonlySet<string>,
+) {
+  const styles: string[] = [];
+  const seen = new Set<string>([owner, ...(loaded || [])]);
+  const visit = (file: string) => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    const chunk = bundleItemByFileName(bundle, file);
+    if (!chunk || chunk.type !== "chunk") return;
+    for (const dependency of imports?.get(file) ?? chunk.imports ?? []) {
+      const resolved = resolveBundleImport(dependency, file, bundle);
+      if (resolved) visit(resolved);
+    }
+    for (const stylesheet of chunk.viteMetadata?.importedCss || []) styles.push(stylesheet.replaceAll(path.sep, "/"));
+  };
+  visit(target);
+  return [...new Set(styles)];
+}
+
+/**
+ * Rewrite the parts of an inlined chunk that assume ES module loading.
+ *
+ * Chrome runs content scripts as classic scripts, where `import.meta` is a
+ * syntax error. In the ISOLATED world it becomes the chunk's extension URL,
+ * so asset URLs keep resolving against the chunk's original location.
+ * `import()` specifiers become root-relative because the inlined code no
+ * longer lives in the chunk's directory. Chrome resolves them against the
+ * script's extension URL in both worlds. Targets in `graph.inlined` are
+ * factories of this script, so their import() calls load the factory instead.
+ *
+ * Vite's preload placeholders are filled here, before Vite would prepend a
+ * top-level dependency map to the script. The lists hold only stylesheets,
+ * because module preload links in the host page do not reach the content
+ * script's module map.
+ */
+function runtimeReferenceEdits(
+  program: Node,
+  file: string,
+  bundle: BundleLike,
+  options: StandaloneScriptOptions,
+  graph: ReturnType<typeof contentScriptGraph>,
+): SourceEdit[] {
+  const isolated = options.world !== "MAIN";
+  const edits: SourceEdit[] = [];
+  const replace = (node: Node, text: string) => edits.push({ start: node.start!, end: node.end!, text });
+  const directory = options.hmrDirectory ?? "";
+  const fileUrl = `chrome.runtime.getURL(${JSON.stringify(directory + file)})`;
+  const resolvedTarget = (specifier: Node | undefined) =>
+    specifier?.type === "StringLiteral" ? resolveBundleImport(specifier.value, file, bundle) : undefined;
+  const isMarker = (node: Node | null | undefined): node is Identifier =>
+    node?.type === "Identifier" && node.name === VITE_PRELOAD_MARKER;
+  const markers: Node[] = [];
+  const filled = new Set<Node>();
+  const handled = new Set<Node>();
+  walkAst(program, (node) => {
+    if (handled.has(node)) return;
+    if (isMarker(node)) {
+      markers.push(node);
+      return;
+    }
+    const specifier = dynamicImportSource(node);
+    const target = resolvedTarget(specifier);
+    if (specifier && target && graph.inlined.has(target)) {
+      // contentScriptGraph placed the target's factory in this script.
+      replace(node, `Promise.resolve().then(() => __load(${JSON.stringify(target)}))`);
+      return;
+    }
+    if (specifier && target) replace(specifier, JSON.stringify(`/${directory}${target}`));
+    if (node.type === "CallExpression") {
+      // Vite emits `preload(() => import("./x.js"), deps, importerUrl?)`. The
+      // importer URL is only passed when deps resolve against it.
+      const placeholders = node.arguments.flatMap((argument) =>
+        isMarker(argument as Node)
+          ? [argument as Node]
+          : argument.type === "ConditionalExpression"
+          ? [argument.consequent, argument.alternate].filter(isMarker)
+          : [],
+      );
+      if (placeholders.length > 0) {
+        const lazy = firstDynamicImport(node.arguments[0]);
+        const lazyTarget = lazy ? resolvedTarget(dynamicImportSource(lazy)) : undefined;
+        const styles = lazyTarget ? lazyStylesheets(lazyTarget, file, bundle, options.imports, graph.static) : [];
+        const importer = node.arguments[2] as Node | undefined;
+        const loadable = isolated && importer !== undefined;
+        if (!loadable) styles.forEach((style) => options.report?.skippedStyles.add(style));
+        const deps = JSON.stringify(loadable ? styles.map((style) => `/${directory}${style}`) : []);
+        for (const placeholder of placeholders) {
+          filled.add(placeholder);
+          replace(placeholder, deps);
+        }
+        if (!isolated && isImportMetaUrl(importer)) {
+          // The dependency list is empty, so the importer URL is never read.
+          handled.add(importer);
+          handled.add(importer.object);
+          replace(importer, "void 0");
+        }
+      }
+      return;
+    }
+    if (isImportMetaUrl(node)) {
+      handled.add(node.object);
+      if (isolated) replace(node, fileUrl);
+      else options.report?.unresolvedMeta.add(file);
+    } else if (node.type === "MetaProperty" && node.meta.name === "import") {
+      if (isolated) replace(node, `({ url: ${fileUrl} })`);
+      else options.report?.unresolvedMeta.add(file);
+    }
+  });
+  // Markers left by dynamic imports that Rollup inlined have no import to serve.
+  for (const marker of markers) if (!filled.has(marker)) replace(marker, "void 0");
+  return edits;
+}
+
 function normalizeModuleId(moduleId: string): string {
   const withoutPrefix = moduleId.startsWith("\u0000") ? moduleId.slice(1) : moduleId;
   return withoutPrefix.replaceAll("\\", "/").split("?")[0];
@@ -887,19 +1145,26 @@ function reactChunkPackages(moduleIds: string[]): string[] | undefined {
  * With `reactRefresh`, React and react-dom module instances are persisted in
  * the execution world and `createRoot` reuses the root of a container, so a
  * replacement updates components in place instead of remounting them.
+ *
+ * `options.world` selects how extension URLs are resolved, as described in
+ * `runtimeReferenceEdits`.
  */
 function makeStandaloneContentChunk(
   fileName: string,
   bundle: BundleLike,
   seen = new Set<string>(),
   reactRefresh = false,
+  options: StandaloneScriptOptions = {},
 ): string | undefined {
   const item = bundleItemByFileName(bundle, fileName);
   if (!item || item.type !== "chunk" || typeof item.code !== "string") {
     return undefined;
   }
   if (seen.has(fileName)) return "";
+  const graph = contentScriptGraph(fileName, bundle, options.imports);
+  const lazilyInlined = new Set([...graph.inlined].filter((file) => !graph.static.has(file)));
   const factories: string[] = [];
+  const stableExports = new Map<string, Set<string>>();
   const persistKeys = new Map<string, string>();
   let preambleChunk: string | undefined;
   const visit = (file: string) => {
@@ -922,18 +1187,56 @@ function makeStandaloneContentChunk(
       visit(dependency);
       return `__load(${JSON.stringify(dependency)})`;
     };
-    for (const node of parse(source, { sourceType: "module" }).program.body) {
-      if (node.type === "ImportDeclaration") {
-        const load = imported(node.source.value);
-        const bindings = node.specifiers.map((specifier) => {
-          if (specifier.type === "ImportNamespaceSpecifier") return `const ${specifier.local.name} = ${load};`;
-          const name = specifier.type === "ImportDefaultSpecifier"
-            ? "default"
-            : specifier.imported.type === "Identifier" ? specifier.imported.name : specifier.imported.value;
-          return `const ${specifier.local.name} = ${load}[${JSON.stringify(name)}];`;
-        });
-        edits.push({ start: node.start!, end: node.end!, text: bindings.length ? bindings.join("\n") : `${load};` });
-      } else if (node.type === "ExportNamedDeclaration") {
+    const ast = parse(source, { sourceType: "module" });
+    const program = ast.program;
+    const stable = new Set<string>();
+    stableExports.set(file, stable);
+    // Read named imports through their module object. Copying a primitive into
+    // a local const would freeze an exported `let` at the time of import.
+    const importedValues = new Map<string, string>();
+    if (program.body.some((node) => node.type === "ImportDeclaration" || node.type === "ExportNamedDeclaration")) {
+      traverse(ast, {
+        ExportNamedDeclaration(declaration) {
+          if (declaration.node.source) return;
+          for (const specifier of declaration.node.specifiers) {
+            if (specifier.type !== "ExportSpecifier") continue;
+            const binding = declaration.scope.getBinding(specifier.local.name);
+            if (binding?.constant && binding.kind !== "module") {
+              stable.add(specifier.exported.type === "Identifier" ? specifier.exported.name : specifier.exported.value);
+            }
+          }
+        },
+        ImportDeclaration(declaration) {
+          const node = declaration.node;
+          const load = imported(node.source.value);
+          const dependency = resolveBundleImport(node.source.value, file, bundle)!;
+          const ref = declaration.scope.generateUid("module");
+          let text = node.specifiers.length ? `const ${ref} = ${load};` : `${load};`;
+          for (const specifier of node.specifiers) {
+            const local = specifier.local.name;
+            const key = specifier.type === "ImportSpecifier"
+              ? specifier.imported.type === "Identifier" ? specifier.imported.name : specifier.imported.value
+              : "default";
+            const value = specifier.type === "ImportNamespaceSpecifier" ? ref : `${ref}[${JSON.stringify(key)}]`;
+            if (specifier.type === "ImportNamespaceSpecifier" || stableExports.get(dependency)?.has(key)) {
+              text += `\nconst ${local} = ${value};`;
+              continue;
+            }
+            importedValues.set(local, value);
+            for (const usage of declaration.scope.getBinding(local)!.referencePaths) {
+              const parent = usage.parent;
+              if (parent.type === "ExportSpecifier") continue;
+              const replacement = parent.type === "ObjectProperty" && parent.shorthand
+                ? `${local}: ${value}` : `(0, ${value})`;
+              edits.push({ start: usage.node.start!, end: usage.node.end!, text: replacement });
+            }
+          }
+          edits.push({ start: node.start!, end: node.end!, text });
+        },
+      });
+    }
+    for (const node of program.body) {
+      if (node.type === "ExportNamedDeclaration") {
         if (node.declaration) {
           edits.push({ start: node.start!, end: node.declaration.start!, text: "" });
           const declaration = node.declaration;
@@ -947,7 +1250,8 @@ function makeStandaloneContentChunk(
             if (specifier.type !== "ExportSpecifier") continue;
             const name = specifier.exported.type === "Identifier" ? specifier.exported.name : specifier.exported.value;
             const local = specifier.local.name;
-            exportBindings.push(`${JSON.stringify(name)}: { enumerable: true, get: () => ${load ? `${load}[${JSON.stringify(local)}]` : local} }`);
+            const value = load ? `${load}[${JSON.stringify(local)}]` : importedValues.get(local) ?? local;
+            exportBindings.push(`${JSON.stringify(name)}: { enumerable: true, get: () => ${value} }`);
           }
           edits.push({ start: node.start!, end: node.end!, text: "" });
         }
@@ -958,6 +1262,9 @@ function makeStandaloneContentChunk(
         exportBindings.push(`"default": { enumerable: true, get: () => __default }`);
       }
     }
+    if (/import\.meta|import\s*\(|__VITE_PRELOAD__/.test(source)) {
+      edits.push(...runtimeReferenceEdits(program, file, bundle, options, graph));
+    }
     let transformed = source;
     for (const edit of edits.sort((left, right) => right.start - left.start)) {
       transformed = transformed.slice(0, edit.start) + edit.text + transformed.slice(edit.end);
@@ -965,6 +1272,7 @@ function makeStandaloneContentChunk(
     factories.push(`${JSON.stringify(file)}: (__exports) => {\n${transformed}\nObject.defineProperties(__exports, {${exportBindings.join(",")}});\n}`);
   };
   visit(fileName);
+  lazilyInlined.forEach(visit);
   const refresh = reactRefresh && persistKeys.size > 0;
   const prelude = refresh
     ? [
@@ -1040,6 +1348,181 @@ function contentScriptDependencyFiles(
   return [...result];
 }
 
+/**
+ * Chunks of a standalone script. Its static graph is inlined into the script.
+ * A chunk it loads with import() is inlined as well when that chunk statically
+ * depends on an inlined one. Loaded on its own, such a chunk could not import
+ * from the script and would get separate instances of the shared modules.
+ * Inlined chunks still run only when import() is called. The remaining
+ * import() targets load as ES modules together with their static imports.
+ */
+function contentScriptGraph(
+  fileName: string,
+  bundle: BundleLike,
+  imports?: ReadonlyMap<string, readonly string[]>,
+) {
+  const chunk = (file: string) => {
+    const item = bundleItemByFileName(bundle, file);
+    return item?.type === "chunk" ? item : undefined;
+  };
+  const resolved = (values: readonly string[] | undefined, owner: string) =>
+    (values || []).flatMap((value) => {
+      const file = resolveBundleImport(value, owner, bundle);
+      return file ? [file] : [];
+    });
+  const staticImports = (file: string) => resolved(imports?.get(file) ?? chunk(file)?.imports, file);
+  const dynamicImports = (file: string) => resolved(chunk(file)?.dynamicImports, file);
+  const closure = (file: string) => {
+    const files = new Set<string>();
+    const pending = [file];
+    while (pending.length > 0) {
+      const next = pending.pop()!;
+      if (files.has(next)) continue;
+      files.add(next);
+      pending.push(...staticImports(next));
+    }
+    return files;
+  };
+  const staticFiles = closure(fileName);
+  const inlined = new Set(staticFiles);
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const file of [...inlined]) {
+      for (const target of dynamicImports(file)) {
+        if (inlined.has(target)) continue;
+        const files = closure(target);
+        if (![...files].some((value) => inlined.has(value))) continue;
+        files.forEach((value) => inlined.add(value));
+        changed = true;
+      }
+    }
+  }
+  const loaded = new Set<string>();
+  const pending = [...inlined].flatMap(dynamicImports).filter((file) => !inlined.has(file));
+  while (pending.length > 0) {
+    const file = pending.pop()!;
+    if (loaded.has(file)) continue;
+    loaded.add(file);
+    pending.push(...staticImports(file), ...dynamicImports(file));
+  }
+  return { static: staticFiles, inlined, loaded };
+}
+
+function stylesheetText(source: string | Uint8Array) {
+  return typeof source === "string" ? source : new TextDecoder().decode(source);
+}
+
+/**
+ * url() values of a built stylesheet that may name a local file: relative,
+ * root-relative and localized extension URLs. Paths are output paths.
+ */
+function stylesheetLocalUrls(css: string, stylesheet: string) {
+  const urls: Array<{ start: number; end: number; quote: string; file: string; suffix: string; extension: boolean }> = [];
+  for (const match of css.matchAll(/url\(\s*(["']?)([^"')]+?)\1\s*\)/g)) {
+    const [whole, quote, value] = match;
+    const extension = value.startsWith(EXTENSION_URL_PREFIX);
+    if (!extension && /^(?:[a-z][a-z\d+.-]*:|\/\/|#|<)/i.test(value)) continue;
+    const [, location, suffix] = /^([^?#]*)(.*)$/.exec(extension ? value.slice(EXTENSION_URL_PREFIX.length) : value)!;
+    if (!location) continue;
+    const file = extension || location.startsWith("/")
+      ? path.posix.normalize(location.replace(/^\/+/, ""))
+      : path.posix.normalize(path.posix.join(path.posix.dirname(stylesheet), location));
+    if (file === ".." || file.startsWith("../")) continue;
+    urls.push({ start: match.index!, end: match.index! + whole.length, quote, file, suffix, extension });
+  }
+  return urls;
+}
+
+/** The output path of a local URL path when the build or `public/` provides it. */
+function existingOutputFile(file: string, bundle: BundleLike, publicDir?: string | false) {
+  let decoded = file;
+  try {
+    decoded = decodeURIComponent(file);
+  } catch {
+    // Keep malformed escapes as written.
+  }
+  if (bundleItemByFileName(bundle, decoded)) return decoded;
+  if (!publicDir) return undefined;
+  const absolute = path.join(publicDir, decoded);
+  return fs.existsSync(absolute) && fs.statSync(absolute).isFile() ? decoded : undefined;
+}
+
+/** Built or public files that a stylesheet in the bundle references with url(). */
+function stylesheetFiles(stylesheet: string, bundle: BundleLike, publicDir?: string | false) {
+  const item = bundleItemByFileName(bundle, stylesheet);
+  if (item?.type !== "asset" || item.source === undefined) return [];
+  return stylesheetLocalUrls(stylesheetText(item.source), stylesheet).flatMap(({ file }) => {
+    const existing = existingOutputFile(file, bundle, publicDir);
+    return existing ? [existing] : [];
+  });
+}
+
+/**
+ * Chrome resolves relative url() values of an injected stylesheet against the
+ * web page. Point those that name extension files at the extension. Chrome
+ * localizes the extension id in every extension stylesheet, so the file keeps
+ * working when an extension page or the page itself links it.
+ */
+function rewriteInjectedStylesheet(stylesheet: string, bundle: BundleLike, publicDir?: string | false) {
+  const item = bundleItemByFileName(bundle, stylesheet);
+  if (item?.type !== "asset" || item.source === undefined) return;
+  const css = stylesheetText(item.source);
+  let rewritten = css;
+  for (const url of stylesheetLocalUrls(css, stylesheet).reverse()) {
+    if (url.extension || !existingOutputFile(url.file, bundle, publicDir)) continue;
+    rewritten = `${rewritten.slice(0, url.start)}url(${url.quote}${EXTENSION_URL_PREFIX}${url.file}${url.suffix}${url.quote})${rewritten.slice(url.end)}`;
+  }
+  if (rewritten !== css) item.source = rewritten;
+}
+
+/**
+ * Files a standalone script requests at runtime. These are the stylesheets
+ * and assets of its inlined chunks, every chunk it loads as an ES module with
+ * that chunk's stylesheets and assets, and the files the stylesheets reference.
+ */
+function contentScriptRuntimeFiles(
+  fileName: string,
+  bundle: BundleLike,
+  imports?: ReadonlyMap<string, readonly string[]>,
+  publicDir?: string | false,
+) {
+  const { inlined, loaded } = contentScriptGraph(fileName, bundle, imports);
+  const files = new Set<string>(loaded);
+  for (const file of [...inlined, ...loaded]) {
+    const item = bundleItemByFileName(bundle, file);
+    if (!item) continue;
+    for (const dependency of [
+      ...(item.referencedFiles || []),
+      ...(item.viteMetadata?.importedCss || []),
+      ...(item.viteMetadata?.importedAssets || []),
+    ]) {
+      files.add(resolveBundleImport(dependency, file, bundle) ?? dependency.replaceAll(path.sep, "/"));
+    }
+  }
+  for (const file of [...files]) {
+    if (file.endsWith(".css")) stylesheetFiles(file, bundle, publicDir).forEach((value) => files.add(value));
+  }
+  return [...files];
+}
+
+/**
+ * Assets that the chunks' code addresses as `<base><file>`. With a
+ * non-relative base Vite writes such URLs, and a content script resolves
+ * them against the web page.
+ */
+function baseAddressedAssets(files: Iterable<string>, bundle: BundleLike, base: string) {
+  const prefix = base.endsWith("/") ? base : `${base}/`;
+  const assets = new Set<string>();
+  for (const file of files) {
+    const chunk = bundleItemByFileName(bundle, file);
+    if (chunk?.type !== "chunk" || typeof chunk.code !== "string") continue;
+    for (const asset of chunk.viteMetadata?.importedAssets || []) {
+      if (chunk.code.includes(JSON.stringify(`${prefix}${asset}`).slice(1, -1))) assets.add(asset);
+    }
+  }
+  return [...assets];
+}
+
 function canonicalResourceGroupKey(
   group: WebAccessibleResourceByMatch,
 ) {
@@ -1063,13 +1546,17 @@ function canonicalResourceGroupKey(
 function mergeWebAccessibleResources(
   existing: unknown,
   generated: WebAccessibleResourceByMatch[],
+  override?: string[],
 ) {
   const userGroups = (Array.isArray(existing) ? existing : []).filter(
     (group): group is WebAccessibleResourceByMatch =>
       isPlainObject(group) && Array.isArray(group.resources),
   );
   const groups = userGroups
-    .map((group) => ({ group, generated: false }))
+    .map((group) => ({
+      group: override && Array.isArray(group.matches) ? { ...group, matches: override } : group,
+      generated: false,
+    }))
     .concat(generated.map((group) => ({ group, generated: true })))
     .filter(({ group }) =>
     isPlainObject(group) && Array.isArray(group.resources),
@@ -1114,11 +1601,14 @@ function generatedWebAccessibleResources(
   manifest: Manifest,
   root: string,
   bundle: BundleLike,
+  imports?: ReadonlyMap<string, readonly string[]>,
+  publicDir?: string | false,
+  onResources?: (index: number, files: ReadonlySet<string>) => void,
 ) {
   const generated: WebAccessibleResourceByMatch[] = [];
   const scripts = manifest.content_scripts;
   if (!Array.isArray(scripts)) return generated;
-  scripts.forEach((value) => {
+  scripts.forEach((value, index) => {
     if (!isPlainObject(value) || !Array.isArray(value.matches)) return;
     const resources = new Set<string>();
     for (const field of ["js", "css"] as const) {
@@ -1129,12 +1619,14 @@ function generatedWebAccessibleResources(
         const output = contentScriptOutput(source, root, bundle);
         if (!output) continue;
         resources.add(output.replaceAll(path.sep, "/"));
-        contentScriptDependencyFiles(output, bundle).forEach((fileName) =>
-          resources.add(fileName.replaceAll(path.sep, "/")),
-        );
+        const dependencies = field === "js"
+          ? contentScriptRuntimeFiles(output, bundle, imports, publicDir)
+          : [...contentScriptDependencyFiles(output, bundle), ...stylesheetFiles(output, bundle, publicDir)];
+        dependencies.forEach((fileName) => resources.add(fileName.replaceAll(path.sep, "/")));
       }
     }
     if (resources.size > 0) {
+      onResources?.(index, resources);
       generated.push({
         matches: [...new Set(value.matches)].sort(),
         resources: [...resources].sort(),
@@ -1348,6 +1840,102 @@ function pagesToManifest(pages: Record<string, string>): Manifest {
   }, {});
 }
 
+const ICON_DIRECTORY = "icon";
+const ICON_FILE = /^icon-([1-9]\d*)\.png$/;
+
+/**
+ * Map `icon/icon-<size>.png` files in Vite's public directory to Manifest icon
+ * sizes. Vite copies public files to the output root unchanged, so the
+ * public-relative path is also the Manifest path.
+ */
+function discoverIcons(publicDir: string | false | undefined): Record<string, string> {
+  if (!publicDir) return {};
+  const directory = path.join(publicDir, ICON_DIRECTORY);
+  let names: string[];
+  try {
+    names = fs.readdirSync(directory);
+  } catch {
+    return {};
+  }
+  const icons: Record<string, string> = {};
+  for (const name of names) {
+    const match = ICON_FILE.exec(name);
+    if (match && fs.statSync(path.join(directory, name)).isFile()) {
+      icons[match[1]] = `${ICON_DIRECTORY}/${name}`;
+    }
+  }
+  return icons;
+}
+
+/**
+ * Fill `icons` and the `default_icon` of an existing action from discovered
+ * icon files. Fields written by the project are kept exactly as written, and
+ * an action is never created only to carry icons.
+ */
+function applyIconConvention(manifest: Manifest, icons: Record<string, string>): Manifest {
+  if (Object.keys(icons).length === 0) return manifest;
+  const result: Manifest = { ...manifest };
+  if (result.icons == null) result.icons = { ...icons };
+  if (isPlainObject(result.action) && result.action.default_icon == null) {
+    result.action = { ...result.action, default_icon: { ...icons } };
+  }
+  return result;
+}
+
+/** Permissions that Manifest fields require independently of API calls. */
+function manifestDerivedPermissions(manifest: Manifest) {
+  const permissions = new Map<string, Array<{ file: string; api: string }>>();
+  const sidePanel = manifest.side_panel;
+  if (isPlainObject(sidePanel)) {
+    const file = typeof sidePanel.default_path === "string" && sidePanel.default_path
+      ? sidePanel.default_path
+      : "manifest.json";
+    permissions.set("sidePanel", [{ file, api: "manifest.side_panel" }]);
+  }
+  return permissions;
+}
+
+/**
+ * Stylesheets that Vite extracted from the static module graph of a content
+ * script chunk. Dependencies come first, matching the order Vite links CSS for
+ * HTML entries.
+ */
+function contentScriptImportedStyles(
+  fileName: string,
+  bundle: BundleLike,
+  seen = new Set<string>(),
+): string[] {
+  if (seen.has(fileName)) return [];
+  seen.add(fileName);
+  const item = bundleItemByFileName(bundle, fileName);
+  if (!item || item.type !== "chunk") return [];
+  const styles: string[] = [];
+  for (const imported of item.imports || []) {
+    const dependency = resolveBundleImport(imported, fileName, bundle);
+    if (dependency) styles.push(...contentScriptImportedStyles(dependency, bundle, seen));
+  }
+  for (const stylesheet of item.viteMetadata?.importedCss || []) {
+    styles.push(stylesheet.replaceAll(path.sep, "/"));
+  }
+  return [...new Set(styles)];
+}
+
+/**
+ * Chrome only applies stylesheets listed in `content_scripts[].css`. Append the
+ * stylesheets imported by each content script after the declared ones.
+ */
+function addImportedContentStyles(manifest: Manifest, styles: Map<number, string[]>) {
+  const scripts = manifest.content_scripts;
+  if (!Array.isArray(scripts)) return;
+  for (const [index, files] of styles) {
+    const script = scripts[index];
+    if (!isPlainObject(script) || ("css" in script && !Array.isArray(script.css))) continue;
+    const declared = Array.isArray(script.css) ? script.css : [];
+    const added = files.filter((file) => !declared.includes(file));
+    if (added.length > 0) script.css = [...declared, ...added];
+  }
+}
+
 function validateManifest(manifest: Manifest) {
   validateCommonManifestFields(manifest);
 }
@@ -1487,17 +2075,17 @@ function diagnoseManifestReferences(
 /**
  * Generate a Chrome Manifest V3 extension from a Vite build.
  *
- * @param {{
- *   manifest?: Record<string, unknown>,
- *   pages?: Record<string, string> | false,
- *   pageRoot?: string,
- *   background?: string,
- *   popup?: string,
- *   contentScripts?: Array<Record<string, unknown>>,
- *   outDir?: string
- * }} options
  */
 export default function chromeExtension(options: ChromeExtensionOptions = {}): Plugin {
+  if (Array.isArray(options.contentScripts)) {
+    throw new Error("[chrome-extension] Move the contentScripts array to manifest.content_scripts. The contentScripts option only accepts build settings.");
+  }
+  const matches = options.allResourceMatch;
+  if (matches !== undefined && (!isArrayOfStrings(matches) || matches.some((item) => !item.trim()))) {
+    throw new Error("[chrome-extension] allResourceMatch must be an array of non-empty match patterns.");
+  }
+  const matchOverride = matches?.length ? [...new Set(matches)] : undefined;
+  let discovered: ReturnType<typeof discoverContentFiles> = { files: [], assets: [] };
   let resolvedConfig: ResolvedConfig;
   let originalConfig: UserConfig = {};
   let pageEntries: Record<string, string> = {};
@@ -1507,7 +2095,6 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
     !(options.manifest instanceof Promise)
       ? options.manifest
       : {};
-  let inputManifest: Manifest = manifestInput;
   const modulePermissions = new Map<string, ReturnType<typeof collectPermissions>>();
   let contentInputNames = new Set<string>();
   let backgroundInputNames = new Set<string>();
@@ -1549,10 +2136,17 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
     detectedSlots.set(id, { ...slot, [kind]: entry });
     return entry;
   };
-  const dynamicOptions = () =>
-    options.contentScripts && !Array.isArray(options.contentScripts)
-      ? options.contentScripts.dynamic
-      : undefined;
+  function prepareEntries(root: string) {
+    dynamicEntries = dynamicScriptEntries(root, options.contentScripts?.dynamic);
+    discovered = discoverContentFiles(root, manifestInput, dynamicEntries);
+    const inputManifest = backgroundInputManifest(withContentFiles(manifestInput, discovered.files, matchOverride), options.background);
+    contentInputNames = contentScriptInputNames(root, inputManifest);
+    const manifestInputs = manifestInputEntries(root, inputManifest);
+    const backgroundEntry = typeof options.background === "object" && !("background" in manifestInput)
+      ? path.resolve(root, options.background.entry) : undefined;
+    backgroundInputNames = new Set(Object.keys(manifestInputs).filter((key) => manifestInputs[key] === backgroundEntry));
+    return manifestInputs;
+  }
 
   async function resolveManifest(env: ConfigEnv): Promise<Manifest> {
     const input = options.manifest;
@@ -1563,6 +2157,12 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
 
   return {
     name: "vite-plugin-chrome-extension",
+    resolveId(id) {
+      if (id === ASSET_ONLY_ENTRY) return id;
+    },
+    load(id) {
+      if (id === ASSET_ONLY_ENTRY) return "export default 0";
+    },
     async configureServer(server) {
       if (options.liveReload === false) return;
       if (!server.httpServer) {
@@ -1629,7 +2229,8 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
           continue;
         }
         const entry = registerDetectedEntry(absolute, literal.kind, file, value);
-        if (entry.origin === "detected" && !emittedDynamicChunks.has(entry.absolute)) {
+        const discoveredInput = discovered.files.includes(path.relative(resolvedConfig.root, absolute).split(path.sep).join("/"));
+        if (!discoveredInput && entry.origin === "detected" && !emittedDynamicChunks.has(entry.absolute)) {
           emittedDynamicChunks.add(entry.absolute);
           if (entry.kind === "js") this.emitFile({ type: "chunk", id: entry.absolute, fileName: entry.output });
           else this.emitFile({ type: "chunk", id: entry.absolute, name: `chrome-extension-dynamic-css-${entry.id}` });
@@ -1666,23 +2267,8 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
       }
       pageEntries = normalizePages(root, options.pages, options.pageRoot);
       manifestInput = await resolveManifest(env);
-      inputManifest = backgroundInputManifest(manifestInput, options.background);
-      const manifestInputs = manifestInputEntries(root, inputManifest);
-      contentInputNames = contentScriptInputNames(root, inputManifest);
-      dynamicEntries = dynamicScriptEntries(root, dynamicOptions());
+      const manifestInputs = prepareEntries(root);
       const dynamicInputs = dynamicScriptInputs(dynamicEntries);
-      const backgroundEntry =
-        typeof options.background === "object" &&
-        !("background" in manifestInput)
-          ? path.resolve(root, options.background.entry)
-          : undefined;
-      backgroundInputNames = new Set(
-        backgroundEntry
-          ? Object.entries(manifestInputs)
-              .filter(([, entry]) => path.resolve(entry) === backgroundEntry)
-              .map(([name]) => name)
-          : [],
-      );
       const userInput = userConfig.build?.rollupOptions?.input;
       const userOutput = userConfig.build?.rollupOptions?.output;
       if (
@@ -1690,6 +2276,9 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
         Object.keys(manifestInputs).length === 0 &&
         dynamicEntries.length === 0
       ) {
+        if (discovered.assets.length && !userInput && !fs.existsSync(path.resolve(root, "index.html"))) {
+          return { css, build: { rollupOptions: { input: ASSET_ONLY_ENTRY } } };
+        }
         return css ? { css } : undefined;
       }
 
@@ -1712,9 +2301,13 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
         typeof options.background === "object"
           ? options.background.fileName || "background.js"
           : "background.js";
-      const resolveEntryFileName = (chunk: { name: string }) => {
+      const resolveEntryFileName = (chunk: { name: string; facadeModuleId?: string | null }) => {
         const dynamicId = dynamicNames.get(chunk.name);
         if (dynamicId) return `scripts/${dynamicId}.js`;
+        if (chunk.facadeModuleId && discovered.files.length) {
+          const detected = [...detectedSlots.values()].find(({ js }) => js?.absolute === chunk.facadeModuleId);
+          if (detected?.js) return detected.js.output;
+        }
         // The project receives the original Rollup chunk object.
         if (typeof userEntryFileNames === "function") return userEntryFileNames(chunk as never);
         if (typeof userEntryFileNames === "string") return userEntryFileNames;
@@ -1727,7 +2320,7 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
           : "assets/[name]-[hash].js";
       };
       const usesEntryFileNames =
-        dynamicNames.size > 0 ||
+        dynamicNames.size > 0 || discovered.files.length > 0 ||
         ((contentInputNames.size > 0 || backgroundInputNames.size > 0) &&
           userEntryFileNames === undefined);
 
@@ -1753,22 +2346,7 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
     },
     configResolved(config) {
       resolvedConfig = config;
-      inputManifest = backgroundInputManifest(manifestInput, options.background);
-      contentInputNames = contentScriptInputNames(config.root, inputManifest);
-      dynamicEntries = dynamicScriptEntries(config.root, dynamicOptions());
-      const backgroundEntry =
-        typeof options.background === "object" &&
-        !("background" in manifestInput)
-          ? path.resolve(config.root, options.background.entry)
-          : undefined;
-      const manifestInputs = manifestInputEntries(config.root, inputManifest);
-      backgroundInputNames = new Set(
-        backgroundEntry
-          ? Object.entries(manifestInputs)
-              .filter(([, entry]) => path.resolve(entry) === backgroundEntry)
-              .map(([name]) => name)
-          : [],
-      );
+      const manifestInputs = prepareEntries(config.root);
       if (
         Object.keys(pageEntries).length > 0 ||
         Object.keys(manifestInputs).length > 0 ||
@@ -1789,6 +2367,9 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
       }
     },
     async generateBundle(_outputOptions, bundle) {
+      for (const [name, item] of Object.entries(bundle)) {
+        if (item.type === "chunk" && item.facadeModuleId === ASSET_ONLY_ENTRY) delete bundle[name];
+      }
       // Rollup may reuse unchanged transformed modules between watch builds.
       // Keep per-module results, but only merge modules still in the active graph.
       const activeModules = typeof this.getModuleIds === "function"
@@ -1825,23 +2406,59 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
           ...background,
         };
       }
-      if (Array.isArray(options.contentScripts)) {
-        shortcutManifest.content_scripts = options.contentScripts;
-      }
+      // Rollup knows about aliases and transformed imports. Only inject roots,
+      // never a helper, a lazy module or a runtime injection a second time.
+      const allDynamic = allDynamicEntries();
+      const runtimeFiles = new Set(allDynamic.map((entry) => entry.absolute));
+      const roots = discovered.files.filter((file) => {
+        const absolute = path.resolve(resolvedConfig.root, file);
+        const info = this.getModuleInfo(absolute);
+        return !runtimeFiles.has(absolute) && !info?.importers.length && !info?.dynamicImporters.length;
+      });
+      const explicit = withContentFiles(manifestInput, roots, matchOverride);
 
       // Explicit manifest config is the final authority over convention and shortcuts.
-      const generatedManifest = deepMerge(
-        deepMerge(autoManifest, shortcutManifest),
-        manifestInput,
-      ) as Manifest;
-      const contentBuildEnabled =
-        !isPlainObject(options.contentScripts) ||
-        options.contentScripts.standalone !== false;
+      // Icon files only fill fields that the explicit config leaves out.
+      const generatedManifest = applyIconConvention(
+        deepMerge(deepMerge(autoManifest, shortcutManifest), explicit) as Manifest,
+        discoverIcons(resolvedConfig.publicDir),
+      );
+      const contentBuildEnabled = options.contentScripts?.standalone !== false;
+      const contentHmr = contentBuildEnabled && options.contentScripts?.hmr && Reflect.get(resolvedConfig, DEV_BUILD);
+      const hmrDirectories = new Map<number, string>();
+      const importedStyles = new Map<number, string[]>();
+      // Static imports of every chunk, read before standalone output clears them.
+      const chunkImports = new Map<string, readonly string[]>();
+      for (const item of Object.values(bundle)) {
+        if (item.type === "chunk") chunkImports.set(item.fileName, [...(item.imports || [])]);
+      }
+      const standaloneScripts: Array<{
+        source: string;
+        output: string;
+        world: "ISOLATED" | "MAIN";
+        report: StandaloneScriptReport;
+      }> = [];
+      const standaloneScript = (source: string, output: string, world: "ISOLATED" | "MAIN") => {
+        const report: StandaloneScriptReport = { unresolvedMeta: new Set(), skippedStyles: new Set() };
+        standaloneScripts.push({ source: source.split(path.sep).join("/"), output, world, report });
+        return { world, imports: chunkImports, report };
+      };
       if (contentBuildEnabled) {
         const sourceEntries = manifestContentScriptEntries(
           resolvedConfig.root,
           generatedManifest,
         );
+        // Read the module graph before standalone output clears chunk imports.
+        for (const entry of sourceEntries) {
+          if (entry.field !== "js") continue;
+          const output = contentScriptOutput(entry.source, resolvedConfig.root, bundle);
+          if (!output) continue;
+          const styles = contentScriptImportedStyles(output, bundle);
+          if (styles.length === 0) continue;
+          importedStyles.set(entry.scriptIndex, [
+            ...new Set([...(importedStyles.get(entry.scriptIndex) || []), ...styles]),
+          ]);
+        }
         for (const entry of sourceEntries) {
           if (entry.field !== "js") continue;
           const output = contentScriptOutput(
@@ -1861,11 +2478,19 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
             ) || (chunk.imports || []).some(usesLifecycle);
           };
           const lifecycle = usesLifecycle(output);
+          const declared = generatedManifest.content_scripts?.[entry.scriptIndex];
+          if (contentHmr && lifecycle && !declared?.match_about_blank && !declared?.match_origin_as_fallback) {
+            hmrDirectories.set(entry.scriptIndex, contentHmrDirectory(entry.scriptIndex));
+          }
           const standalone = makeStandaloneContentChunk(
             output,
             bundle,
             new Set<string>(),
             Reflect.get(resolvedConfig, DEV_BUILD) === true,
+            {
+              ...standaloneScript(entry.source, output, declared?.world === "MAIN" ? "MAIN" : "ISOLATED"),
+              hmrDirectory: hmrDirectories.get(entry.scriptIndex),
+            },
           );
           const chunk = bundleItemByFileName(bundle, output);
           if (standalone && chunk && chunk.type === "chunk") {
@@ -1876,19 +2501,55 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
           }
         }
       }
-      const allDynamic = allDynamicEntries();
-      const dynamicOutputs = dynamicScriptOutputs(allDynamic, bundle);
+      const dynamicOutputs = dynamicScriptOutputs(allDynamic, bundle, chunkImports, resolvedConfig.publicDir, resolvedConfig.root);
       if (contentBuildEnabled) {
         for (const entry of allDynamic) {
           const output = dynamicOutputs[entry.id]?.js[0];
           if (entry.kind !== "js" || !output) continue;
-          const standalone = makeStandaloneContentChunk(output, bundle, new Set<string>(), false);
+          // The injection world is chosen at runtime; build for the default one.
+          const standalone = makeStandaloneContentChunk(
+            output,
+            bundle,
+            new Set<string>(),
+            false,
+            standaloneScript(entry.source, output, "ISOLATED"),
+          );
           const chunk = bundleItemByFileName(bundle, output);
           if (standalone && chunk && chunk.type === "chunk") {
             chunk.code = standalone;
             chunk.imports = [];
             chunk.dynamicImports = chunk.dynamicImports || [];
           }
+        }
+      }
+      const base = resolvedConfig.base ?? "/";
+      const relativeUrls =
+        base === "" ||
+        base === "./" ||
+        typeof resolvedConfig.experimental?.renderBuiltUrl === "function";
+      for (const { source, output, world, report } of standaloneScripts) {
+        if (report.unresolvedMeta.size > 0) {
+          const assets = [...new Set([...report.unresolvedMeta].flatMap((file) =>
+            [...(bundleItemByFileName(bundle, file)?.viteMetadata?.importedAssets || [])]))];
+          this.warn(
+            `[chrome-extension] Content script ${source} runs in the MAIN world, where extension URLs are unavailable, but its code uses import.meta${assets.length > 0 ? ` to locate ${assets.join(", ")}` : ""}. Chrome cannot run it. Import these files from an ISOLATED world content script or from a module the script loads with import().`,
+          );
+        }
+        if (world === "MAIN" && report.skippedStyles.size > 0) {
+          this.warn(
+            `[chrome-extension] Content script ${source} runs in the MAIN world, so CSS imported by modules it loads with import() is not applied: ${[...report.skippedStyles].join(", ")}. Add the stylesheet to this entry's css, or import it from an ISOLATED world content script.`,
+          );
+        }
+        if (relativeUrls) continue;
+        const { inlined, loaded } = contentScriptGraph(output, bundle, chunkImports);
+        const pageResolved = new Set([
+          ...baseAddressedAssets([...inlined, ...loaded], bundle, base),
+          ...(world === "ISOLATED" ? report.skippedStyles : []),
+        ]);
+        if (pageResolved.size > 0) {
+          this.warn(
+            `[chrome-extension] Content script ${source} loads ${[...pageResolved].join(", ")}, but with base "${base}" content scripts resolve these URLs against the web page. Set base: './' in the Vite config.`,
+          );
         }
       }
       // CSS literals are resolved after the stylesheet asset exists, so the
@@ -1917,19 +2578,63 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
         resolvedConfig.root,
         bundle,
       );
+      addImportedContentStyles(rewrittenManifest, importedStyles);
+      if (contentBuildEnabled) {
+        // Stylesheets Chrome injects into pages, declared or passed to chrome.scripting.
+        const injectedStyles = new Set<string>([
+          ...(Array.isArray(rewrittenManifest.content_scripts) ? rewrittenManifest.content_scripts : [])
+            .flatMap((script: unknown) => isPlainObject(script) && Array.isArray(script.css)
+              ? script.css.filter((file): file is string => typeof file === "string")
+              : []),
+          ...Object.values(dynamicOutputs).flatMap((output) => output.css),
+        ]);
+        for (const stylesheet of injectedStyles) {
+          rewriteInjectedStylesheet(stylesheet, bundle, resolvedConfig.publicDir);
+        }
+      }
+      const manifestPermissions = manifestDerivedPermissions(rewrittenManifest);
+      const inferredPermissions = new Set([...usedPermissions, ...manifestPermissions.keys()]);
       const generatedWar = generatedWebAccessibleResources(
         rewrittenManifest,
         resolvedConfig.root,
         bundle,
+        chunkImports,
+        resolvedConfig.publicDir,
+        contentHmr ? (index, files) => {
+          const registration = rewrittenManifest.content_scripts?.[index];
+          if (registration?.js?.length && !hmrDirectories.has(index)) return;
+          const directory = contentHmrDirectory(index);
+          if (Object.keys(bundle).some(file => file.startsWith(directory))) {
+            throw new Error(`[chrome-extension] ${directory} is reserved for content HMR.`);
+          }
+          // Mirror only this entry's runtime dependencies. Keep relative paths
+          // intact for imports between lazy chunks and their stylesheets.
+          for (const file of files) {
+            if (registration?.js?.includes(file) || registration?.css?.includes(file)) continue;
+            const item = bundle[file];
+            const source = item?.type === "chunk" ? item.code : item?.source;
+            if (source !== undefined) {
+              this.emitFile({ type: "asset", fileName: directory + file, source });
+            } else if (resolvedConfig.publicDir && existingOutputFile(file, bundle, resolvedConfig.publicDir)) {
+              this.emitFile({ type: "asset", fileName: directory + file, source: fs.readFileSync(path.join(resolvedConfig.publicDir, file)) });
+            }
+          }
+        } : undefined,
       );
       const dynamicResources = Object.values(dynamicOutputs).flatMap((output) => [
         ...output.js,
         ...output.css,
         ...output.dependencies,
       ]);
+      for (const file of discovered.assets) {
+        const absolute = path.resolve(resolvedConfig.root, file);
+        this.addWatchFile(absolute);
+        this.emitFile({ type: "asset", fileName: file, source: fs.readFileSync(absolute) });
+        dynamicResources.push(file);
+      }
       if (dynamicResources.length > 0) {
         generatedWar.push({
-          matches: ["http://*/*", "https://*/*"],
+          matches: matchOverride ?? DEFAULT_MATCHES,
           resources: [...new Set(dynamicResources.map((file) => file.replaceAll(path.sep, "/")))].sort(),
         });
       }
@@ -1952,13 +2657,14 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
           mergeWebAccessibleResources(
             rewrittenManifest.web_accessible_resources,
             generatedWar,
+            matchOverride,
           );
       }
-      if (options.autoPermissions !== false && usedPermissions.size > 0) {
+      if (options.autoPermissions !== false && inferredPermissions.size > 0) {
         rewrittenManifest.permissions = [
           ...new Set([
             ...(rewrittenManifest.permissions || []),
-            ...usedPermissions,
+            ...inferredPermissions,
           ]),
         ];
       } else if (Array.isArray(rewrittenManifest.permissions)) {
@@ -2008,18 +2714,21 @@ export default function chromeExtension(options: ChromeExtensionOptions = {}): P
           permissions: {
             explicit: [...new Set(generatedManifest.permissions || [])].sort(),
             autoPermissions: options.autoPermissions !== false,
-            inferred: [...usedPermissions].sort().map((permission) => ({
+            inferred: [...inferredPermissions].sort().map((permission) => ({
               permission,
-              sources: [...modulePermissions]
-                .filter(([id, result]) => activeModules.has(id) && result.permissionApis.has(permission))
-                .flatMap(([id, result]) =>
-                  [...result.permissionApis.get(permission)!]
-                    .filter((api) => api.split(".").length >= 3)
-                    .map((api) => ({
-                      file: path.relative(resolvedConfig.root, id.split("?")[0]).split(path.sep).join("/"),
-                      api,
-                    })),
-                ),
+              sources: [
+                ...[...modulePermissions]
+                  .filter(([id, result]) => activeModules.has(id) && result.permissionApis.has(permission))
+                  .flatMap(([id, result]) =>
+                    [...result.permissionApis.get(permission)!]
+                      .filter((api) => api.split(".").length >= 3)
+                      .map((api) => ({
+                        file: path.relative(resolvedConfig.root, id.split("?")[0]).split(path.sep).join("/"),
+                        api,
+                      })),
+                  ),
+                ...(manifestPermissions.get(permission) || []),
+              ],
             })),
           },
         }, null, 2)}\n`,

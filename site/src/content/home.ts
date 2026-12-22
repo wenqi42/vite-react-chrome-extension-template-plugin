@@ -82,9 +82,9 @@ export const home = {
     ],
     build: '哪些配置可以省下来？',
     defaults: [
-      ['pages', '页面入口跟着目录走', '保留 `modules/options/`，构建时就会生成 `options_ui`。不需要设置页，移除这个目录，重新构建即可。'],
-      ['manifest', '常用 API 权限从代码推导', '弹窗用 `chrome.storage.local` 保存设置时，可以省略 `manifest.permissions`，构建会补上 `storage`。主机权限、`activeTab` 等仍需显式声明。'],
-      ['dynamic', '用源码路径引用脚本', '声明内容脚本或按需注入时，直接写 `./reader.ts`。插件会打包能静态解析的入口，把引用改成实际的 `.js` 路径。'],
+      ['pages', '页面和图标跟着文件走', '保留 `modules/options/`，构建时就会生成 `options_ui`，移除目录后它也会消失。`public/icon/icon-16.png` 这类文件会写进 `icons`。'],
+      ['manifest', '常用 API 权限从代码推导', '弹窗用 `chrome.storage.local` 保存设置时，可以省略 `manifest.permissions`，构建会补上 `storage`。有侧栏页面时还会补上 `sidePanel`。主机权限、`activeTab` 等仍需显式声明。'],
+      ['dynamic', '用源码路径引用脚本', '声明内容脚本或按需注入时，直接写 `./reader.ts`。插件会打包能静态解析的入口，把引用改成实际的 `.js` 路径。内容脚本 import 的 CSS 会写进 Manifest。'],
     ],
     next: '接下来想做什么？',
     topics: [
@@ -115,9 +115,9 @@ export const home = {
     ],
     build: 'What does the build fill in?',
     defaults: [
-      ['pages', 'Page entries follow your folders', 'Keep `modules/options/` and the build adds `options_ui`. Remove the folder and rebuild to drop the settings page.'],
-      ['manifest', 'API permissions come from your code', 'If your popup saves settings with `chrome.storage.local`, you can omit `manifest.permissions`. The build adds `storage`. Declare host permissions and grants such as `activeTab` yourself.'],
-      ['dynamic', 'Reference scripts by source path', 'Use `./reader.ts` in a content script declaration or an injection call. The build bundles statically resolvable entries and rewrites references to the emitted `.js` paths.'],
+      ['pages', 'Pages and icons follow your files', 'Keep `modules/options/` and the build adds `options_ui`. Remove the folder and it disappears. Files such as `public/icon/icon-16.png` go into `icons`.'],
+      ['manifest', 'API permissions come from your code', 'If your popup saves settings with `chrome.storage.local`, you can omit `manifest.permissions`. The build adds `storage`, and a side panel page adds `sidePanel`. Declare host permissions and grants such as `activeTab` yourself.'],
+      ['dynamic', 'Reference scripts by source path', 'Use `./reader.ts` in a content script declaration or an injection call. The build bundles statically resolvable entries and rewrites references to the emitted `.js` paths. CSS imported by content scripts goes into the manifest.'],
     ],
     next: 'What are you building?',
     topics: [

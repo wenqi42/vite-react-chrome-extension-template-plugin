@@ -1,18 +1,19 @@
 # CASE-04：WAR 资源图和 `web_accessible_resources`
 
-状态：现有（静态 bundle 资源图已验证；host 页面实际资源加载需浏览器运行时验收）。
+状态：现有（静态 bundle 资源图已验证；图片、背景图和懒加载模块的页面加载见 [CASE-22](case-22-content-script-assets.md) 的浏览器套件）。
 
 ## 用户场景
 
 插件从 content script 的 JS/CSS 入口和 Rollup/Vite 输出图收集可访问资源：
 
 - content script 输出 JS；
-- `viteMetadata.importedCss` 关联的 CSS；
-- `referencedFiles` 中的图片、字体和其他静态资源；
-- `dynamicImports` 关联的动态 chunk；
+- 内容脚本及其静态依赖的 `viteMetadata.importedCss` 关联的 CSS；
+- `viteMetadata.importedAssets` 和 `referencedFiles` 中的图片、字体和其他静态资源，包括 JS 导入的文件和 CSS `url()` 引用的文件；
+- `dynamicImports` 关联、需要单独加载的动态 chunk，以及这些 chunk 运行时加载的静态依赖、CSS 和资源。并进内容脚本文件的懒加载 chunk 不单独列出，只收集它的 CSS 和资源；
+- 注入样式（`content_scripts[].css` 和 `chrome.scripting` 注入的样式）`url()` 引用的构建产物和 `public/` 文件；
 - 用户已经声明的 WAR 分组。
 
-自动分组使用对应 content script 的 `matches`，不会擅自扩大为 `<all_urls>`。用户的
+自动分组使用对应 content script 的 `matches`。插件顶层的非空 `allResourceMatch` 会同时覆盖静态脚本、自动和手写的网站 WAR 分组。仅授权给扩展 ID 的分组不受影响。省略或传空数组时保留原规则。用户的
 `extension_ids`、`use_dynamic_url` 和其他字段会保留。相同匹配和元数据的分组会合并，
 资源路径会使用 `/`、去重并稳定排序。
 
@@ -41,6 +42,9 @@
 - `public/` 中的资源可作为用户声明的合法引用；其他不存在的资源在真实 bundle 中
   会给出字段定位错误。
 - 资源图收集不推断 host permission；host 权限仍须在 manifest 中显式声明。
+- 加入 WAR 只让资源可以被网页访问。内容脚本 `import` 的 CSS 由 CASE-03 写入 `content_scripts[].css` 后才会注入页面，WAR 中仍保留这些样式。
+- 自动分组照抄内容脚本的 `matches`。Chrome 目前只接受路径为 `/*` 的 WAR 匹配规则，`https://example.com/docs/*` 这类规则会让扩展加载失败，插件不改写它，由 Doctor 的 `WAR_MATCH_PATH` 警告提示。
+- JS 里直接写的 `public/` 路径无法从构建图得知，需要用户自己声明。
 - 只有静态 build 通过不代表 host 页面可加载，必须在 unpacked extension 中用
   Playwright Chromium/CDP 检查网络请求和页面控制台。
 

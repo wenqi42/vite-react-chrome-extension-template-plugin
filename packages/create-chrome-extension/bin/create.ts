@@ -183,7 +183,7 @@ async function main() {
     fs.writeFileSync(path.join(targetDir, '.gitignore'), 'node_modules\ndist\n*.local\n')
     fs.writeFileSync(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`)
     console.log(`\nCreated ${name} at ${targetDir}`)
-    console.log(`\nNext steps:\n\n  cd ${JSON.stringify(projectArg)}\n  pnpm install\n  pnpm run dev\n  pnpm run build\n`)
+    console.log(`\nNext steps:\n\n  cd ${JSON.stringify(projectArg)}\n  pnpm install\n  pnpm run dev\n\n  pnpm run build\n  pnpm run doctor\n`)
   } finally {
     rl?.close()
   }

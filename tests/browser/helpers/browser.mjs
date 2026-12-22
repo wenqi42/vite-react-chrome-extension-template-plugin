@@ -20,10 +20,14 @@ export function browserLaunchOptions({ headless, args }) {
 }
 
 /**
- * Playwright disables Chromium's sandbox by default, while raw CDP launches do
- * not. Mirror Playwright on Linux so Ubuntu's AppArmor user-namespace
- * restrictions do not abort Chrome with "No usable sandbox".
+ * Raw CDP launches do not get the flags Playwright adds for Chromium. Mirror
+ * Playwright on Linux, where it disables the sandbox so Ubuntu's AppArmor
+ * user-namespace restrictions do not abort Chrome with "No usable sandbox",
+ * and on macOS, where it uses a mock keychain so startup does not wait for
+ * Keychain access.
  */
 export function browserSandboxArgs() {
-  return process.platform === 'linux' ? ['--no-sandbox'] : []
+  if (process.platform === 'linux') return ['--no-sandbox']
+  if (process.platform === 'darwin') return ['--use-mock-keychain', '--password-store=basic']
+  return []
 }

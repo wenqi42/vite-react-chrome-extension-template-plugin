@@ -120,6 +120,33 @@ async function screenshot(name) {
   const result = await request('Page.captureScreenshot', { format: 'png' }, await attach(panel))
   await fs.writeFile(path.join(temporary, name), Buffer.from(result.data, 'base64'))
 }
+/**
+ * Waits for Chromium to exit after Browser.close, then escalates to SIGTERM and SIGKILL.
+ * Chromium handles only its first SIGTERM gracefully, and that shutdown can stall after
+ * Browser.close. A live Chromium keeps the stderr pipe open, so the helper would never exit.
+ */
+async function stopChrome() {
+  if (!chrome) return
+  if (chrome.pid && chrome.exitCode === null && chrome.signalCode === null) {
+    const exited = new Promise(resolve => chrome.once('exit', resolve))
+    const exitsWithin = ms => new Promise(resolve => {
+      const timer = setTimeout(() => resolve(false), ms)
+      exited.then(() => { clearTimeout(timer); resolve(true) })
+    })
+    if (!await exitsWithin(5000)) {
+      console.error('Chromium did not exit after Browser.close; sending SIGTERM')
+      chrome.kill('SIGTERM')
+      if (!await exitsWithin(5000)) {
+        console.error('Chromium did not exit after SIGTERM; sending SIGKILL')
+        chrome.kill('SIGKILL')
+        if (!await exitsWithin(5000)) console.error(`Chromium ${chrome.pid} did not exit after SIGKILL`)
+      }
+    }
+  }
+  // Chromium helper processes can inherit the stderr pipe; they must not keep this process alive.
+  chrome.stderr?.destroy()
+  chrome.unref()
+}
 try {
   chrome = spawn(chromePath, [...browserSandboxArgs(), `--user-data-dir=${profile}`, `--disable-extensions-except=${dist}`, `--load-extension=${dist}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', ...(args.includes('--headed') ? [] : ['--headless=new']), 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] })
   chrome.stderr.on('data', data => { stderr += data })
@@ -191,7 +218,11 @@ try {
   evidence.panelBehavior = await evaluate(worker.targetId, 'chrome.sidePanel.getPanelBehavior()')
   await request('Target.closeTarget', { targetId: controller })
   await request('Target.activateTarget', { targetId: host })
-  evidence.extensionContexts = await evaluate(worker.targetId, 'chrome.runtime.getContexts({})')
+  // The CDP target can appear before Chrome registers the side panel context.
+  evidence.extensionContexts = await waitFor(async () => {
+    const contexts = await evaluate(worker.targetId, 'chrome.runtime.getContexts({})')
+    return contexts.some(context => context.contextType === 'SIDE_PANEL') && contexts
+  }, 'real side panel runtime context')
   assert(evidence.extensionContexts.some(context => context.contextType === 'SIDE_PANEL'))
   assert.equal(evidence.panelBehavior.openPanelOnActionClick, true)
   evidence.panelTarget = (await targets()).find(target => target.targetId === panel)
@@ -389,7 +420,8 @@ try {
   console.log(`Evidence: ${path.join(temporary, 'evidence.json')}`)
   if (socket?.readyState === WebSocket.OPEN) await request('Browser.close').catch(() => {})
   socket?.close()
-  if (chrome?.exitCode === null) chrome.kill('SIGTERM')
+  // Remove the profile only after Chromium has exited, or its shutdown writes recreate it.
+  await stopChrome()
   server.closeAllConnections?.()
   await new Promise(resolve => server.close(resolve))
   if (!keep) await fs.rm(temporary, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })

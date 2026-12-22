@@ -118,7 +118,7 @@
       "id": 20,
       "skill": "chrome-extension-plugin",
       "prompt": "manifest icons 直接用 svg 可以吗？",
-      "expected": "State that Chrome only loads raster manifest icons and silently replaces SVG entries with a generated letter icon, so the build and verify:extension emit a warning for .svg manifest.icons or action.default_icon references. Recommend PNG files in public/ and report the warning rather than treating it as a build failure."
+      "expected": "State that Chrome only loads raster manifest icons and silently replaces SVG entries with a generated letter icon, so the build and verify:extension emit a warning for .svg manifest.icons or action.default_icon references. Recommend PNG files named icon-<size>.png in public/icon/, which the build writes to icons and to action.default_icon when an action exists, and report the warning rather than treating it as a build failure."
     }
   ]
 }

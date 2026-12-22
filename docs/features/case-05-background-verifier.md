@@ -26,6 +26,8 @@ helper 会把 source entry 纳入 Vite/Rollup，默认产出 `background.js`，�
 `background: 'background.js'` 与 `public/background.js` fallback 保持兼容。若项目显式
 配置 `build.rollupOptions.output.entryFileNames`，该输出配置仍由项目负责。
 
+`defineBackground()` 默认生成 `background.type: "module"`，worker 可用静态 `import`。构建后的 worker 及其本地静态依赖中出现 `import()` 时，Doctor 会报告 `SERVICE_WORKER_DYNAMIC_IMPORT` 和实际文件路径。模板项目运行 `pnpm run build` 后用 `pnpm run doctor` 检查，详见 [CASE-16](case-16-extension-doctor.md)。
+
 根目录提供 `scripts/verify-extension-build.ts`，构建后检查：
 
 - `manifest.json` 可解析且为 MV3；

@@ -23,7 +23,10 @@ Wait for the first successful build, enable Developer mode in `chrome://extensio
 
 ```bash
 pnpm run build
+pnpm run doctor
 ```
+
+`pnpm run doctor` runs `pnpm exec chrome-extension-doctor --dist dist --json`. It checks the built files and returns a nonzero exit code on errors. Load `dist` in Chrome to verify runtime behavior.
 
 Node.js 18 or newer is required. If pnpm reports implicit `any` for `chunk` or `asset` in `vite.config.ts`, see [the TypeScript check before release](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#verify).
 
@@ -77,6 +80,7 @@ The project includes:
 ```bash
 pnpm run dev          # build-backed development server with extension reload
 pnpm run build        # tsc --noEmit && vite build
+pnpm run doctor       # inspect dist and print JSON
 pnpm run typecheck    # tsc --noEmit
 pnpm run preview      # ordinary Vite preview
 pnpm run lint         # when ESLint was selected
@@ -120,7 +124,10 @@ pnpm run dev
 
 ```bash
 pnpm run build
+pnpm run doctor
 ```
+
+`pnpm run doctor` 等价于 `pnpm exec chrome-extension-doctor --dist dist --json`，检查构建产物并输出 JSON，发现错误时退出码非零。运行效果还要在 Chrome 中加载 `dist` 验证。
 
 需要 Node.js 18 或更高版本。如果 pnpm 项目在 `vite.config.ts` 报 `chunk` 或 `asset` 隐式 `any`，请看[发布前的类型检查](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/guide/#verify)。
 
@@ -174,6 +181,7 @@ my-extension/
 ```bash
 pnpm run dev          # 构建驱动的开发服务器，支持扩展 reload
 pnpm run build        # tsc --noEmit && vite build
+pnpm run doctor       # 检查 dist 并输出 JSON
 pnpm run typecheck    # tsc --noEmit
 pnpm run preview      # 普通 Vite 预览
 pnpm run lint         # 选中 ESLint 时存在

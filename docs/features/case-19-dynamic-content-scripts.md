@@ -67,8 +67,8 @@ await chrome.scripting.registerContentScripts([{
 ## 限制
 
 - 动态脚本的更新走完整扩展 reload，不参与 content script 原地 HMR，也不启用 React Fast Refresh。
-- 真实 `import()` 仍是独立 chunk，依赖 `web_accessible_resources` 暴露。
-- 默认 WAR 分组对所有 http/https 页面可见；需要收紧时由项目自行声明更严格的分组。
+- `contentScripts.dynamic: true` 沿用默认自动收集，数组或对象用于补充入口。独立的 `import()` 模块通过 WAR 加载，和入口共享依赖的模块可能合并至入口，详见 [CASE-22](case-22-content-script-assets.md)。
+- 动态入口的默认 WAR 分组对所有 HTTP 和 HTTPS 网站可见。另加一组更窄的手写规则仍会保留默认分组。要统一收紧范围，设置 `allResourceMatch: ['https://example.com/*']`。该选项也会覆盖静态入口和手写网站分组的 `matches`，不会改动运行时注册参数。
 - 原生 CSS 字面量会额外产生一个空的 facade chunk，构建结束时会尝试删除；不支持可变 bundle 的打包器会保留它。
 
 ## 验证

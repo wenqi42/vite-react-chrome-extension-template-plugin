@@ -29,13 +29,13 @@ const backgroundConfig = `chromeExtension({
 })`
 
 const contentConfig = `chromeExtension({
-  contentScripts: [
-    {
+  manifest: {
+    content_scripts: [{
       matches: ['https://example.com/*'],
       js: ['src/content.ts'],
       css: ['src/content.css'],
-    },
-  ],
+    }],
+  },
 })`
 
 const dynamicNative = `// background.ts
@@ -94,7 +94,7 @@ export const features: Record<Lang, DocsContent> = {
               '对象递归合并，数组整体替换。显式 `permissions` 还会与推导权限合并去重。',
               '`manifest` 支持对象、Promise 和接收 Vite 环境的函数，可以根据 `mode` 区分开发版和生产版。',
               '页面、background、content script 里写的源码路径会被纳入构建，并自动换成产物文件名。',
-              '图标请用 PNG：Chrome 只加载栅格格式的 manifest 图标，SVG 会被静默替换成首字母图标。',
+              '图标放在 `public/icon/`，按 `icon-16.png`、`icon-128.png` 这样命名，构建会写进 `icons`，有 `action` 时也写进 `action.default_icon`。手写这两个字段时以手写为准。Chrome 只加载栅格图标，SVG 会被换成首字母图标。',
             ],
           },
         ],
@@ -129,7 +129,7 @@ export const features: Record<Lang, DocsContent> = {
             ],
           },
         ],
-        limits: ['side panel 需要 `sidePanel` 权限。', '`sidePanel.open()` 必须在用户手势里调用。'],
+        limits: ['有侧栏页面时，构建会补上 `sidePanel` 权限。设置 `autoPermissions: false` 后需要自己声明。', '`sidePanel.open()` 必须在用户手势里调用。'],
       },
       {
         id: 'background',
@@ -146,7 +146,7 @@ export const features: Record<Lang, DocsContent> = {
             ],
           },
         ],
-        limits: ['开发时改动 worker 会重载整个扩展，已经打开的扩展页面会被关闭。'],
+        limits: ['`defineBackground()` 默认写入 `type: "module"`。worker 可以静态导入模块，使用 `import()` 时 Doctor 会报 `SERVICE_WORKER_DYNAMIC_IMPORT`。', '开发时改动 worker 会重载整个扩展，已经打开的扩展页面会被关闭。'],
       },
       {
         id: 'injection', code: '04', title: '选择注入方式',
@@ -164,19 +164,27 @@ export const features: Record<Lang, DocsContent> = {
         id: 'content',
         code: '05',
         title: '静态内容脚本',
-        summary: 'content script 默认输出成一个没有顶层 import 的独立文件，样式和资源自动声明为可访问。',
+        summary: '把 `reader.ts` 和 `reader.css` 放到 `modules/contentScripts/`，Chrome 就会在 HTTP 和 HTTPS 页面上注入脚本和样式。只想让它们在文档站生效？给插件设置 `allResourceMatch: ["https://docs.example.com/*"]`。',
         blocks: [
+          { kind: 'text', text: '目录会递归扫描，图片、音频等文件按原路径复制并开放给匹配网站。要逐个指定入口和网站，把旧的顶层 `contentScripts` 数组移到 `manifest.content_scripts`。非空列表关闭扫描，省略或传 `[]` 使用目录约定。' },
           { kind: 'code', filename: 'vite.config.ts', code: contentConfig },
+          { kind: 'text', text: '非空 `allResourceMatch` 会覆盖上例的 `matches` 以及所有按网站授权的 `web_accessible_resources`，只按 `extension_ids` 授权的分组不变。省略或传 `[]` 则沿用各自规则。' },
           {
             kind: 'list',
             items: [
-              '导入的 CSS、静态资源和动态 chunk 会自动进入 `web_accessible_resources`。',
-              '想自己控制输出？设置 `contentScripts: { standalone: false }`。',
+              '导入的样式排在手写的 `css` 之后，作用于整个网页。需要隔离时用 `?inline` 导入，再挂到 Shadow DOM 里。',
+              '输出为单独文件的图片和背景图，以及 `import()` 单独加载的模块和它的依赖，会自动进入 `web_accessible_resources`。按 Vite 的默认设置，小于 4 KB 的图片仍内联成 `data:` 地址，不会加入这个列表。',
+              'ISOLATED world 里，懒加载模块导入的 CSS 会以 `<link>` 加到页面，前提是 `base: \'./\'`。和内容脚本共用模块的懒加载模块会并进内容脚本文件，共用的模块只有一个实例。',
+              '源码可以写 ESM 导入，构建后 Chrome 注入经典脚本。`contentScripts: { standalone: false }` 由项目自行处理输出。',
               '需要按匹配规则动态暴露资源时，用 `defineDynamicResource()`。',
             ],
           },
         ],
-        limits: ['默认开发模式下，改完 content script 需要刷新宿主页面才会生效。'],
+        limits: [
+          '默认开发模式下，改完 content script 需要刷新宿主页面才会生效。',
+          'JS 里引入的图片和懒加载模块的 CSS 需要 `base: \'./\'`，模板默认就是这样配置的。注入样式里的背景图不受 `base` 影响。',
+          'MAIN world 拿不到 `chrome.runtime`。内容脚本文件引入超过内联上限（默认 4 KB）的图片时，Chrome 无法运行这个脚本，懒加载模块导入的 CSS 也不会生效。构建会对这两种情况给出警告。',
+        ],
       },
       {
         id: 'dynamic',
@@ -396,7 +404,7 @@ export const features: Record<Lang, DocsContent> = {
               'Objects merge recursively and arrays replace whole values. Explicit `permissions` also merge with inferred permissions, removing duplicates.',
               'Pass an object, a Promise or a function that receives the Vite environment. Use `mode` to distinguish development and production builds.',
               'Source paths written in pages, the background worker and content scripts join the build and are replaced with output file names.',
-              'Use PNG icons: Chrome only loads raster manifest icons and silently replaces SVG entries with a letter icon.',
+              'Put icons in `public/icon/` and name them like `icon-16.png` and `icon-128.png`. The build writes them to `icons`, and to `action.default_icon` when an `action` exists. Fields you write yourself win. Chrome only loads raster icons and replaces SVG entries with a letter icon.',
             ],
           },
         ],
@@ -431,7 +439,7 @@ export const features: Record<Lang, DocsContent> = {
             ],
           },
         ],
-        limits: ['A side panel needs the `sidePanel` permission.', '`sidePanel.open()` must be called from a user gesture.'],
+        limits: ['A side panel page adds the `sidePanel` permission. With `autoPermissions: false`, declare it yourself.', '`sidePanel.open()` must be called from a user gesture.'],
       },
       {
         id: 'background',
@@ -448,7 +456,7 @@ export const features: Record<Lang, DocsContent> = {
             ],
           },
         ],
-        limits: ['Editing the worker in development reloads the whole extension and closes open extension pages.'],
+        limits: ['`defineBackground()` sets `type: "module"` by default. Use static imports in the worker. Doctor reports `SERVICE_WORKER_DYNAMIC_IMPORT` for `import()`.', 'Editing the worker in development reloads the whole extension and closes open extension pages.'],
       },
       {
         id: 'injection', code: '04', title: 'Choose when to inject',
@@ -466,19 +474,27 @@ export const features: Record<Lang, DocsContent> = {
         id: 'content',
         code: '05',
         title: 'Static content scripts',
-        summary: 'Content scripts are emitted as a standalone file without top-level imports, and styles and assets are declared accessible automatically.',
+        summary: 'Put `reader.ts` and `reader.css` in `modules/contentScripts/` to run them on HTTP and HTTPS pages. To target just a documentation site, set `allResourceMatch: ["https://docs.example.com/*"]` on the plugin.',
         blocks: [
+          { kind: 'text', text: 'The scan includes subdirectories. Images, audio and other files keep their paths and become accessible to matching sites. To pick entries and sites yourself, move the old top-level `contentScripts` array to `manifest.content_scripts`. A non-empty list disables scanning. Omit it or pass `[]` to scan.' },
           { kind: 'code', filename: 'vite.config.ts', code: contentConfig },
+          { kind: 'text', text: 'A non-empty `allResourceMatch` overrides the `matches` above and all site-based `web_accessible_resources`. Groups restricted to `extension_ids` alone stay unchanged. Omit the option or pass `[]` to keep individual rules.' },
           {
             kind: 'list',
             items: [
-              'Imported CSS, static assets and dynamic chunks join `web_accessible_resources` automatically.',
-              'Want to own the output? Set `contentScripts: { standalone: false }`.',
+              'Imported stylesheets come after the `css` you declare and apply to the whole page. To isolate them, import with `?inline` and attach the text to a shadow root.',
+              'Images and background images emitted as files join `web_accessible_resources` automatically, together with modules that `import()` loads as separate files and their dependencies. With Vite’s default settings, images under 4 KB are still inlined as `data:` URLs and are not listed.',
+              'In the ISOLATED world, CSS imported by a lazily loaded module is added to the page with a `<link>` when `base` is `\'./\'`. A lazily loaded module that shares a module with the content script is folded into the script file, so the shared module keeps one instance.',
+              'Use ESM imports in your source. Chrome injects a classic script after the build. Set `contentScripts: { standalone: false }` to handle the output yourself.',
               'Use `defineDynamicResource()` when resources must be exposed by match pattern.',
             ],
           },
         ],
-        limits: ['On the default development path a content-script change needs a refresh of the host page.'],
+        limits: [
+          'On the default development path a content-script change needs a refresh of the host page.',
+          'Images imported in JavaScript and the CSS of lazily loaded modules need `base: \'./\'`, which the template already sets. Background images in injected stylesheets do not depend on `base`.',
+          'The MAIN world has no `chrome.runtime`. Chrome cannot run a content script file there when it imports an image over the inline limit (4 KB by default), and CSS imported by lazily loaded modules is not applied. The build warns about both.',
+        ],
       },
       {
         id: 'dynamic',

@@ -14,7 +14,7 @@
 - 脚本返回字符串，或返回 `{ body, headers }`；
 - 规则保存到 `chrome.storage.local`。
 
-图标是 `public/icon-{16,32,48,128}.png`，`icons` 和 `action.default_icon` 直接引用这些 PNG。Chrome 只加载栅格格式的 manifest 图标（实测 Chrome 151 对 SVG 引用静默回退为首字母图标且无报错），插件构建和 `verify:extension` 都会对 `.svg` 图标引用给出 warning。
+图标是 `public/icon/icon-{16,32,48,128}.png`。示例配置不写 `icons` 和 `action.default_icon`，构建按[图标约定](case-21-manifest-conventions.md)把这些 PNG 写进两个字段。Chrome 只加载栅格格式的 manifest 图标，插件构建和 `verify:extension` 都会对 `.svg` 图标引用给出 warning。
 
 ## 构建
 

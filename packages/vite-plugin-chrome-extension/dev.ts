@@ -19,6 +19,9 @@ import {
 import type { InputOption, OutputBundle, OutputOptions, RollupWatcher } from "rollup";
 import {
   REACT_REFRESH_PREAMBLE_ID,
+  CONTENT_DIRECTORY,
+  discoverContentFiles,
+  dynamicScriptEntries,
   manifestContentScriptEntries,
   reactPackageOf,
   type ChromeExtensionOptions,
@@ -720,11 +723,15 @@ export async function configureExtensionDevServer(
       : undefined;
     const config = loaded ? mergeConfig(loaded.config, server.config.inlineConfig) : copyDevConfig(originalConfig);
     const plugins = await withoutExtensionPlugin(config.plugins || []);
-    const contentHmr = !Array.isArray(options.contentScripts) && options.contentScripts?.hmr === true;
+    const contentHmr = options.contentScripts?.hmr === true;
     const contentEntries = contentHmr
-      ? manifestContentScriptEntries(server.config.root, manifest)
+      ? [...manifestContentScriptEntries(server.config.root, manifest)
           .filter((entry) => entry.field === "js" && fs.existsSync(entry.absolute))
-          .map((entry) => entry.absolute)
+          .map((entry) => entry.absolute),
+        ...discoverContentFiles(server.config.root, manifest,
+          dynamicScriptEntries(server.config.root, options.contentScripts?.dynamic)).files
+          .filter((file) => !file.endsWith(".css"))
+          .map((file) => path.resolve(server.config.root, file))]
       : [];
     const refreshPlugins = contentEntries.length > 0
       ? [createReactRefreshPlugin(contentEntries, server.config.root)]
@@ -764,7 +771,7 @@ export async function configureExtensionDevServer(
       plugins: [...plugins, ...refreshPlugins, createExtensionPlugin({ ...options, manifest, liveReload: false }), createDevOutputPlugin(
         () => resolveReloadConnection(server, state),
         (value, entries, pages) => { pendingSnapshots.push(value); pendingPageSnapshots.push(pages || ""); state.contentScripts = entries; },
-        !Array.isArray(options.contentScripts) && options.contentScripts?.hmr === true && options.contentScripts.standalone !== false,
+        contentHmr && options.contentScripts?.standalone !== false,
       )],
       build: {
         ...config.build,
@@ -831,7 +838,9 @@ export async function configureExtensionDevServer(
     const relative = path.relative(server.config.root, file);
     const inPublic = server.config.publicDir && !path.relative(server.config.publicDir, file).startsWith("..");
     const newPage = relative.startsWith(`${options.pageRoot || "modules"}${path.sep}`) && path.basename(file) === "index.html";
-    if (!inPublic && !newPage) return;
+    const contentFile = !manifest.content_scripts?.length &&
+      file.startsWith(path.resolve(server.config.root, CONTENT_DIRECTORY) + path.sep);
+    if (!inPublic && !newPage && !contentFile) return;
     if (inPublic) forceExtensionReload = true;
     clearTimeout(restartTimer);
     restartTimer = setTimeout(() => {

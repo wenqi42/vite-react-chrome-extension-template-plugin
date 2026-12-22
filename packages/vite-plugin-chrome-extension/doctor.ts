@@ -3,6 +3,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "@babel/parser";
+import yargs from "yargs/yargs";
+import { EXTENSION_URL_PREFIX } from "./content-hmr.js";
 import { manifestReferenceEntries, validateManifest, type Manifest } from "./index.js";
 
 export interface DoctorOptions {
@@ -50,6 +52,8 @@ async function filesIn(directory: string, prefix = ""): Promise<string[]> {
   return files;
 }
 function localReference(value: string) {
+  // Injected stylesheets name extension files with the localized extension URL.
+  if (value.startsWith(EXTENSION_URL_PREFIX)) value = `/${value.slice(EXTENSION_URL_PREFIX.length)}`;
   if (!value || /^(?:[a-z][\w+.-]*:|\/\/|#|<)/i.test(value)) return null;
   try {
     return decodeURIComponent(value.split(/[?#]/)[0]);
@@ -57,15 +61,20 @@ function localReference(value: string) {
     return value.split(/[?#]/)[0];
   }
 }
-function existsReference(reference: string, owner: string, files: Set<string>) {
+function localFile(reference: string, owner: string) {
   const local = localReference(reference);
-  if (local === null) return true;
-  const normalized = path.posix.normalize(local.startsWith("/") ? local.slice(1) : path.posix.join(path.posix.dirname(owner), local));
+  return local === null ? null : path.posix.normalize(local.startsWith("/") ? local.slice(1) : path.posix.join(path.posix.dirname(owner), local));
+}
+function existsReference(reference: string, owner: string, files: Set<string>) {
+  const normalized = localFile(reference, owner);
+  if (normalized === null) return true;
   if (!normalized.includes("*")) return files.has(normalized);
   const pattern = normalized.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*");
   return [...files].some((file) => new RegExp(`^${pattern}$`).test(file));
 }
-function sourceReferences(code: string, file: string): string[] {
+type ModuleImports = { dependencies: Set<string>; dynamic: boolean };
+
+function sourceReferences(code: string, file: string, modules: Map<string, ModuleImports>): string[] {
   if (/\.html?$/i.test(file)) {
     return [...code.matchAll(/<(?:script|link|img|iframe|source|video|audio)\b[^>]*?\b(?:src|href|poster)\s*=\s*["']([^"']+)["']/gi)].map((match) => match[1]);
   }
@@ -75,16 +84,37 @@ function sourceReferences(code: string, file: string): string[] {
   if (!/\.[cm]?js$/i.test(file)) return [];
   const ast = parse(code, { sourceType: "unambiguous", allowReturnOutsideFunction: true });
   const refs = new Set<string>();
+  const imports: ModuleImports = { dependencies: new Set(), dynamic: false };
+  modules.set(file, imports);
+  const dependency = (source: string) => {
+    refs.add(source);
+    const target = localFile(source, file);
+    if (target) imports.dependencies.add(target);
+  };
   const walk = (value: unknown): void => {
     if (!object(value)) return;
-    if (["ImportDeclaration", "ExportNamedDeclaration", "ExportAllDeclaration"].includes(value.type) && value.source?.value) refs.add(value.source.value);
-    if (value.type === "CallExpression" &&
-      (value.callee?.type === "Import" || value.callee?.name === "importScripts")) {
-      for (const argument of value.arguments || []) if (argument.type === "StringLiteral") refs.add(argument.value);
+    if (["ImportDeclaration", "ExportNamedDeclaration", "ExportAllDeclaration"].includes(value.type) && value.source?.value) dependency(value.source.value);
+    if (value.type === "ImportExpression" || (value.type === "CallExpression" && value.callee.type === "Import")) {
+      imports.dynamic = true;
+      const source = value.source ?? value.arguments?.[0];
+      if (source?.type === "StringLiteral") refs.add(source.value);
+    }
+    if (value.type === "CallExpression" && value.callee.name === "importScripts") {
+      for (const argument of value.arguments) if (argument.type === "StringLiteral") dependency(argument.value);
     }
     if (value.type === "NewExpression" && value.callee?.name === "URL" &&
       value.arguments?.[0]?.type === "StringLiteral" && value.arguments?.[1]?.type === "MemberExpression" &&
       value.arguments[1].object?.type === "MetaProperty") refs.add(value.arguments[0].value);
+    // Content scripts locate inlined chunks with chrome.runtime.getURL(<chunk>).
+    const base = value.type === "NewExpression" && value.callee?.name === "URL" &&
+      value.arguments?.[0]?.type === "StringLiteral" ? value.arguments[1] : undefined;
+    if (base?.type === "CallExpression" && base.arguments?.[0]?.type === "StringLiteral" &&
+      base.callee?.type === "MemberExpression" && base.callee.property?.name === "getURL" &&
+      base.callee.object?.type === "MemberExpression" && base.callee.object.property?.name === "runtime" &&
+      localReference(value.arguments[0].value) !== null) {
+      const relative: string = value.arguments[0].value;
+      refs.add(relative.startsWith("/") ? relative : `/${path.posix.join(path.posix.dirname(base.arguments[0].value), relative)}`);
+    }
     for (const [key, child] of Object.entries(value)) {
       if (["loc", "start", "end"].includes(key)) continue;
       if (Array.isArray(child)) child.forEach(walk);
@@ -179,16 +209,87 @@ export async function diagnoseExtension(options: DoctorOptions = {}): Promise<Do
     if (object(manifest.sandbox)) for (const page of strings(manifest.sandbox.pages)) {
       if (!existsReference(page, "manifest.json", files)) issue("RESOURCE_MISSING", "error", `Missing sandbox page "${page}".`, "Include the sandbox page in the build output.", { field: "manifest.sandbox.pages", file: "manifest.json" });
     }
+    const modules = new Map<string, ModuleImports>();
     for (const file of files) {
       if (!/\.(?:html?|css|[cm]?js)$/i.test(file)) continue;
       try {
-        for (const reference of sourceReferences(await fs.readFile(path.join(dist, file), "utf8"), file)) {
+        for (const reference of sourceReferences(await fs.readFile(path.join(dist, file), "utf8"), file, modules)) {
           if (!existsReference(reference, file, files)) issue("RESOURCE_MISSING", "error", `Missing resource "${reference}" referenced by ${file}.`, "Correct the relative URL or include the referenced file.", { file });
         }
       } catch (error) {
         issue("SOURCE_INVALID", "error", `Cannot inspect ${file}: ${errorMessage(error)}`, "Correct the generated JavaScript syntax and rebuild.", { file });
       }
     }
+    // A module can be shared by an extension page and the worker. Only follow
+    // the worker's static graph, once per file, even in a circular import.
+    if (object(manifest.background) && typeof manifest.background.service_worker === "string") {
+      const worker = localFile(manifest.background.service_worker, "manifest.json");
+      const reachable = new Set(worker ? [worker] : []);
+      for (const file of reachable) {
+        const imports = modules.get(file);
+        if (!imports) continue;
+        imports.dependencies.forEach((target) => reachable.add(target));
+        if (imports.dynamic) {
+          issue("SERVICE_WORKER_DYNAMIC_IMPORT", "error",
+            `${file} uses import(), which Chrome does not support in an extension service worker.`,
+            'Use a static import with background.type set to "module", or move lazy loading to an extension page.',
+            { field: "manifest.background.service_worker", file });
+        }
+      }
+    }
+    // Chrome runs content scripts and chrome.scripting files as classic scripts.
+    const classicScripts = new Map<string, { field: string; world: unknown }>();
+    if (Array.isArray(manifest.content_scripts)) manifest.content_scripts.forEach((script: unknown, index: number) => {
+      if (!object(script)) return;
+      for (const file of strings(script.js)) {
+        if (!classicScripts.has(file)) classicScripts.set(file, { field: `manifest.content_scripts[${index}].js`, world: script.world });
+      }
+    });
+    if (files.has("chrome-extension-dynamic-scripts.json")) {
+      try {
+        const dynamic: unknown = JSON.parse(await fs.readFile(path.join(dist, "chrome-extension-dynamic-scripts.json"), "utf8"));
+        if (object(dynamic) && object(dynamic.scripts)) for (const [id, script] of Object.entries(dynamic.scripts)) {
+          if (!object(script)) continue;
+          for (const file of strings(script.js)) {
+            if (!classicScripts.has(file)) classicScripts.set(file, { field: `chrome-extension-dynamic-scripts.json scripts.${id}.js`, world: undefined });
+          }
+        }
+      } catch (error) {
+        issue("SOURCE_INVALID", "error", `Cannot inspect chrome-extension-dynamic-scripts.json: ${errorMessage(error)}`, "Rebuild the extension to regenerate the dynamic script map.", { file: "chrome-extension-dynamic-scripts.json" });
+      }
+    }
+    for (const [file, { field, world }] of classicScripts) {
+      const local = localReference(file);
+      const output = local === null ? undefined : path.posix.normalize(local.replace(/^\/+/, ""));
+      if (!output || !files.has(output) || !/\.[cm]?js$/i.test(output)) continue;
+      const code = await fs.readFile(path.join(dist, output), "utf8");
+      try {
+        parse(code, { sourceType: "module" });
+      } catch {
+        continue; // SOURCE_INVALID already reports the syntax error.
+      }
+      try {
+        parse(code, { sourceType: "script" });
+      } catch (error) {
+        issue("CONTENT_SCRIPT_MODULE_SYNTAX", "error",
+          `${output} uses ES module syntax that Chrome cannot run in a content script: ${errorMessage(error)}`,
+          world === "MAIN"
+            ? "MAIN world scripts cannot resolve extension URLs. Import assets from an ISOLATED world content script or from a module the script loads with import()."
+            : "Build the script with the plugin's standalone content-script output, or remove import/export declarations and import.meta from it.",
+          { field, file: output });
+      }
+    }
+    if (Array.isArray(manifest.web_accessible_resources)) manifest.web_accessible_resources.forEach((group: unknown, index: number) => {
+      if (!object(group)) return;
+      for (const pattern of strings(group.matches)) {
+        const location = /^[^:/]+:\/\/[^/]*(\/.*)$/.exec(pattern)?.[1];
+        if (location === undefined || location === "/*") continue;
+        issue("WAR_MATCH_PATH", "warning",
+          `web_accessible_resources[${index}].matches contains "${pattern}". Chrome currently accepts only "/*" as the path of these match patterns and refuses to load the extension.`,
+          "Use a pattern ending in \"/*\", such as \"https://example.com/*\". When the group comes from a content script, give that script's matches a \"/*\" path and narrow the pages with include_globs or exclude_matches.",
+          { field: `manifest.web_accessible_resources[${index}].matches`, file: "manifest.json" });
+      }
+    });
     const policy = manifest.content_security_policy;
     const csp = object(policy) ? policy.extension_pages : typeof policy === "string" ? policy : undefined;
     if (typeof csp === "string") {
@@ -308,26 +409,41 @@ export async function diagnoseExtension(options: DoctorOptions = {}): Promise<Do
 }
 
 async function doctorCommand(args: string[], write: (text: string) => void): Promise<number> {
-  if (args.includes("--help")) {
-    write("chrome-extension-doctor [--root project] [--dist directory] [--json] [--dev-url origin] [--cdp endpoint --extension-id id] [--timeout-ms 3000]\nStatic and dev checks require Node.js 18+; CDP requires Node.js 22+.");
+  const value = { type: "string", requiresArg: true } as const;
+  const cli = yargs(args)
+    .scriptName("chrome-extension-doctor")
+    .usage("$0 [options]")
+    .exitProcess(false).version(false).strict()
+    .parserConfiguration({ "duplicate-arguments-array": false, "camel-case-expansion": false })
+    .help(false)
+    .options({
+      root: { ...value, describe: "Project root" },
+      dist: { ...value, describe: "Built extension directory", default: "dist" },
+      "dev-url": { ...value, describe: "Check the Vite development server" },
+      cdp: { ...value, describe: "Chrome remote debugging endpoint (Node.js 22+)" },
+      "extension-id": { ...value, describe: "Loaded extension ID for --cdp" },
+      "timeout-ms": { type: "number", requiresArg: true, describe: "Request timeout in milliseconds", default: 3000 },
+      json: { type: "boolean", describe: "Print one JSON report" },
+      help: { type: "boolean", alias: "h", describe: "Show help" },
+    })
+    .check((argv) => {
+      if (!Number.isFinite(argv["timeout-ms"]) || argv["timeout-ms"] <= 0) throw new Error("--timeout-ms requires a positive finite number");
+      for (const [key, field] of Object.entries(argv)) {
+        if (field === "") throw new Error(`Missing value for --${key}`);
+      }
+      return true;
+    })
+    .fail((message, error) => { throw error ?? new Error(message); });
+  const options = cli.parseSync();
+  if (options.help) {
+    write(await cli.getHelp());
     return 0;
   }
-  const allowed = new Set(["--root", "--dist", "--dev-url", "--cdp", "--extension-id", "--timeout-ms", "--json"]);
-  const values = new Map<string, string>();
-  for (let i = 0; i < args.length; i++) {
-    if (!allowed.has(args[i])) throw new Error(`Unknown option ${args[i]}`);
-    if (args[i] === "--json") continue;
-    if (!args[i + 1] || args[i + 1].startsWith("--")) throw new Error(`Missing value for ${args[i]}`);
-    values.set(args[i], args[++i]);
-  }
-  const timeout = values.has("--timeout-ms") ? Number(values.get("--timeout-ms")) : undefined;
-  if (timeout !== undefined && (!Number.isFinite(timeout) || timeout <= 0)) throw new Error("--timeout-ms requires a positive finite number");
   const report = await diagnoseExtension({
-    root: values.get("--root"), dist: values.get("--dist"), devUrl: values.get("--dev-url"),
-    cdp: values.get("--cdp"), extensionId: values.get("--extension-id"),
-    timeoutMs: timeout,
+    root: options.root, dist: options.dist, devUrl: options["dev-url"],
+    cdp: options.cdp, extensionId: options["extension-id"], timeoutMs: options["timeout-ms"],
   });
-  if (args.includes("--json")) write(JSON.stringify(report, null, 2));
+  if (options.json) write(JSON.stringify(report, null, 2));
   else {
     write(`Extension Doctor: ${report.ok ? "PASS" : "FAIL"}`);
     for (const entry of report.checks) write(`[${entry.status}] ${entry.id}: ${entry.message}`);
@@ -343,7 +459,7 @@ export async function runDoctorCli(args: string[], write: (text: string) => void
     return await doctorCommand(args, write);
   } catch (error) {
     const report: DoctorReport = { ok: false, issues: [{ code: "CLI_INVALID", level: "error", message: errorMessage(error), hint: "Run chrome-extension-doctor --help for supported arguments." }], checks: [], permissions: { actual: [], explicit: null, inferred: [], autoPermissions: null, hostPermissions: [] } };
-    write(args.includes("--json") ? JSON.stringify(report, null, 2) : `Extension Doctor: FAIL\n${errorMessage(error)}`);
+    write(args.includes("--json") ? JSON.stringify(report, null, 2) : `Extension Doctor: FAIL\nCLI_INVALID: ${errorMessage(error)}`);
     return 1;
   }
 }

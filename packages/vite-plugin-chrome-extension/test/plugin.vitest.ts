@@ -797,8 +797,11 @@ describe('plugin hooks', () => {
     const plugin = chromeExtension({
       popup: 'shortcut.html',
       background: 'worker.js',
-      contentScripts: [{ matches: ['https://example.com/*'], js: ['content.js'] }],
-      manifest: { icons: {}, permissions: ['storage'] },
+      manifest: {
+        icons: {},
+        permissions: ['storage'],
+        content_scripts: [{ matches: ['https://example.com/*'], js: ['content.js'] }],
+      },
       outDir: 'custom-dist',
     })
     await setup(plugin)

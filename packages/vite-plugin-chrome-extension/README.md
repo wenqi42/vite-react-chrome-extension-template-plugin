@@ -72,6 +72,10 @@ HTML pages under `modules/<name>/index.html` are discovered automatically:
 
 Use `pages` for explicit entries, `pageRoot` for a different convention directory, or `pages: false` to disable discovery. Without a popup, a toolbar action can still declare a title or icon.
 
+### Icons
+
+Put PNG icons in an `icon/` folder inside Vite's `public/` directory and name them `icon-<size>.png`, for example `public/icon/icon-16.png`, `icon-32.png`, `icon-48.png` and `icon-128.png`. The build writes paths such as `icon/icon-16.png` to `icons`, and to `action.default_icon` when the Manifest has an `action`. It never adds an `action` only for icons. If you write `icons` or `action.default_icon` yourself, that field is emitted exactly as written. Icon discovery is skipped when `publicDir` is `false`.
+
 ### Background and content scripts
 
 A background source entry is built with a stable service-worker path:
@@ -85,7 +89,11 @@ chromeExtension({
 
 A string such as `background: 'background.js'` points at an existing output or a `public/background.js` fallback.
 
-Content scripts declared in the Manifest are compiled as standalone IIFEs by default:
+Put JS, TS and CSS in `modules/contentScripts/` for automatic injection on HTTP and HTTPS sites. The scan includes nested directories. Imported helpers, lazy modules and runtime injections do not become extra static entries. Loose files such as images and audio keep their project-relative paths and join `web_accessible_resources`. Only store files here that matching sites may access.
+
+Set `allResourceMatch: ['https://example.com/*']` to override matches on all static entries and site-based resource groups, including handwritten ones. Extension-only groups keep their `extension_ids`. Omit the option or pass `[]` to keep individual rules. It never grants host permissions.
+
+Move the legacy `contentScripts` array to `manifest.content_scripts`. A non-empty list selects just those entries and their dependencies. An empty or omitted list enables scanning. Write ESM in source. Chrome injects a classic entry, so the plugin emits a standalone IIFE by default. `defineBackground()` sets the worker's `type` to `module`. Use static imports there. Doctor reports `SERVICE_WORKER_DYNAMIC_IMPORT` for `import()` in the worker graph.
 
 ```ts
 chromeExtension({
@@ -102,7 +110,9 @@ chromeExtension({
 })
 ```
 
-The plugin adds every resolvable page, background and content-script source file to the Vite build and rewrites the Manifest references to the emitted files. Imported CSS, static assets and dynamic chunks are collected into `web_accessible_resources`. Use `contentScripts: { standalone: false }` when the project should own content-script output.
+The plugin adds every resolvable page, background and content-script source file to the Vite build and rewrites the Manifest references to the emitted files. CSS imported by a content script, including CSS imported by its static dependencies, is appended to that entry's `content_scripts[].css` after the declared stylesheets, so Chrome injects it into the page. These styles apply to the whole page. To isolate them, import the stylesheet with `?inline` and attach it to a shadow root. Use `contentScripts: { standalone: false }` when the project should own content-script output.
+
+Content scripts can import images, use `url()` background images in their CSS and load modules with `import()`. In the default ISOLATED world, `import.meta.url` becomes `chrome.runtime.getURL()` of the original chunk, injected stylesheets point local `url()` values at `chrome-extension://__MSG_@@extension_id__/`, and lazily loaded modules load from the extension. Those files, the static imports of lazily loaded modules and their CSS join `web_accessible_resources` with the content script's match patterns. Images under `build.assetsInlineLimit` (4 KB by default) stay inlined as `data:` URLs, as in any Vite build. Image URLs in JavaScript and the CSS of lazily loaded modules need `base: './'`, and the build warns when an absolute `base` would make a content script resolve them against the web page. Background images in injected stylesheets do not depend on `base`. In the MAIN world, which has no `chrome.runtime`, `import()` works, but Chrome cannot run a content script file that imports an image above the inline limit, and CSS imported by lazily loaded modules is not applied. The build warns about both. A lazily loaded module that shares a module with the content script is folded into the content script file and still runs only when `import()` is called, so the shared module keeps a single instance.
 
 The plugin looks for static paths in `executeScript({ files })`, `insertCSS({ files })` and `registerContentScripts([{ js, css }])`, including `browser.scripting.*`. Scripts become `scripts/<id>.js`. Stylesheets go through Vite’s CSS pipeline. Both references are rewritten in place.
 
@@ -136,19 +146,20 @@ Dynamic entries are listed in `chrome-extension-dynamic-scripts.json` and join `
 | `pageRoot` | string | `'modules'` | Directory used for automatic page discovery. |
 | `popup` | string | — | Shortcut for `action.default_popup`. |
 | `background` | string or `BackgroundBuildOptions` | — | Existing output path or a source entry from `defineBackground()`. |
-| `contentScripts` | array or `{ standalone?: boolean; hmr?: boolean; dynamic?: string[] \| Record<string, string> }` | — | Manifest content scripts, build behavior options and dynamic entries. |
+| `contentScripts` | `{ standalone?: boolean; hmr?: boolean; dynamic?: true \| string[] \| Record<string, string> }` | — | Build settings only. `dynamic: true` keeps automatic collection. A list or map adds runtime entries. |
+| `allResourceMatch` | `string[]` | `[]` | Override site matches for static scripts and web-accessible resources. |
 | `autoPermissions` | boolean | `true` | Infer permissions from Chrome API usage with Babel AST. |
 | `tailwind` | boolean | `true` | Compile Tailwind CSS 4 in dev and build. |
 | `assetFileNames` | string | project `output.assetFileNames`, then `assets/css/[name][extname]` | Rollup asset naming for generated assets. |
 | `liveReload` | boolean | `true` in dev | Build to a staging directory and reload the extension after successful writes. |
 
-`manifest` is the final configuration layer: objects merge recursively, arrays replace, and explicit `permissions` merge with inferred permissions. A few shortcuts (`pages`, `popup`, `background`, `contentScripts` as an array) are merged underneath the explicit `manifest`.
+`manifest` overrides `pages`, `popup` and `background`. Objects merge recursively, arrays replace and explicit `permissions` merge with inferred permissions. A non-empty `allResourceMatch` applies last.
 
 ### Permissions
 
-Permissions are inferred from `chrome.*` and `browser.*` member expressions, not substring matching. Explicit `manifest.permissions` are merged and deduplicated. Host permissions, `activeTab` and context-dependent permissions remain manual. Set `autoPermissions: false` for complete manual control. Unknown API namespaces only warn and never add a permission.
+Permissions are inferred from `chrome.*` and `browser.*` member expressions, not substring matching. A Manifest with `side_panel`, including a discovered `modules/sidepanel/index.html`, also gets `sidePanel`. Explicit `manifest.permissions` are merged and deduplicated. Host permissions, `activeTab` and context-dependent permissions remain manual. Set `autoPermissions: false` for complete manual control. Unknown API namespaces only warn and never add a permission.
 
-Builds also emit `chrome-extension-diagnostics.json` with explicit permissions and inference sources from the modules that participated in the build.
+Builds also emit `chrome-extension-diagnostics.json` with explicit permissions and inference sources from the modules that participated in the build. A permission required by a Manifest field lists the field in `api`, for example `{ "file": "modules/sidepanel/index.html", "api": "manifest.side_panel" }`.
 
 ### Development
 
@@ -160,7 +171,7 @@ Builds also emit `chrome-extension-diagnostics.json` with explicit permissions a
 
 Set `liveReload: false` for ordinary Vite preview or middleware mode. The development Manifest temporarily adds the dev-server host permission and CSP `connect-src`; production output contains none of the development client, worker or permissions.
 
-Content-script changes require a refresh of the matching host page by default. In-place updates are opt-in:
+By default, refresh the matching page after editing a content script. With HMR enabled, the plugin reserves `chrome-extension-hmr/<index>/` in the development output for each managed entry. Only sites matching that entry can fetch its hot-update files. Production builds omit those directories.
 
 ```ts
 // vite.config.ts
@@ -196,7 +207,7 @@ pnpm exec chrome-extension-doctor --dev-url http://localhost:5173
 pnpm exec chrome-extension-doctor --cdp http://localhost:9222 --extension-id <id>
 ```
 
-It checks common Manifest V3 fields, CSP and local resource references, permission provenance and development status. Errors produce a nonzero exit code. Static and development checks need Node.js 18+; CDP diagnostics need Node.js 22+. Skipped checks are not proof that the corresponding Chrome runtime scenario passed. Doctor is not a complete Chrome Manifest schema validator and never modifies the project or Chrome settings.
+It checks common Manifest V3 fields, CSP and local resource references, permission provenance and development status. It reports `CONTENT_SCRIPT_MODULE_SYNTAX` when a content script cannot run as a classic script, and warns with `WAR_MATCH_PATH` when a `web_accessible_resources` match pattern has a path other than `/*`, which Chrome currently rejects. Errors produce a nonzero exit code. Static and development checks need Node.js 18+; CDP diagnostics need Node.js 22+. Skipped checks are not proof that the corresponding Chrome runtime scenario passed. Doctor is not a complete Chrome Manifest schema validator and never modifies the project or Chrome settings.
 
 ### Imports
 
@@ -287,6 +298,10 @@ export default defineConfig({
 
 可以用 `pages` 显式声明页面，用 `pageRoot` 修改约定目录，或用 `pages: false` 关闭自动发现。没有 popup 时，工具栏 action 仍然可以只声明标题或图标。
 
+### 图标
+
+把 PNG 图标放在 Vite `public/` 下的 `icon/` 目录，按 `icon-<尺寸>.png` 命名，例如 `public/icon/icon-16.png`、`icon-32.png`、`icon-48.png`、`icon-128.png`。构建会把 `icon/icon-16.png` 这样的路径写进 `icons`，Manifest 有 `action` 时也写进 `action.default_icon`，但不会为了图标新建 `action`。只要手写了 `icons` 或 `action.default_icon`，对应字段就完全按手写的值输出。`publicDir` 为 `false` 时不读取图标。
+
 ### Background 与 content script
 
 background 源码入口会生成稳定的 service worker 路径：
@@ -300,7 +315,11 @@ chromeExtension({
 
 `background: 'background.js'` 这样的字符串写法表示使用已有产物，或回退到 `public/background.js`。
 
-Manifest 中声明的内容脚本默认编译为独立的 IIFE：
+把 JS、TS 和 CSS 放进 `modules/contentScripts/`，插件会递归查找入口，默认匹配 HTTP 和 HTTPS。被导入的辅助模块、懒加载模块和运行时注入的脚本不会再独立静态注入。独立图片、音频等文件按项目相对路径复制并加入 `web_accessible_resources`，请只放允许匹配网站访问的文件。
+
+设置 `allResourceMatch: ['https://example.com/*']` 可覆盖所有静态脚本和网站资源分组的 `matches`，包括手写规则。只授权给 `extension_ids` 的分组保持不变。省略或传 `[]` 则沿用具体配置。这个选项不授予主机权限。
+
+请将旧版 `contentScripts` 数组移到 `manifest.content_scripts`。非空列表只构建列出的入口及其依赖，空数组或省略时扫描目录。源码使用 ESM，Chrome 注入经典脚本，默认产物是独立 IIFE。`defineBackground()` 会给 worker 写入 `type: 'module'`。worker 使用静态导入，出现 `import()` 时 Doctor 会报 `SERVICE_WORKER_DYNAMIC_IMPORT`。
 
 ```ts
 chromeExtension({
@@ -317,7 +336,9 @@ chromeExtension({
 })
 ```
 
-插件会把所有可解析的页面、background 和 content script 源码加入 Vite 构建，并把 Manifest 中的路径改写为实际产物。被引用的 CSS、静态资源和动态 chunk 会进入 `web_accessible_resources`。如果希望项目自己管理 content script 产物，设置 `contentScripts: { standalone: false }`。
+插件会把所有可解析的页面、background 和 content script 源码加入 Vite 构建，并把 Manifest 中的路径改写为实际产物。内容脚本及其静态依赖 `import` 的 CSS 会追加到该条目的 `content_scripts[].css`，排在手写样式之后，由 Chrome 注入页面。这些样式作用于整个网页，需要隔离时用 `?inline` 导入，再挂到 Shadow DOM 里。如果希望项目自己管理 content script 产物，设置 `contentScripts: { standalone: false }`。
+
+内容脚本可以引入图片、在 CSS 里写 `url()` 背景图，也可以用 `import()` 加载模块。在默认的 ISOLATED world 里，`import.meta.url` 换成原 chunk 的 `chrome.runtime.getURL()`，注入样式里的本地 `url()` 改为 `chrome-extension://__MSG_@@extension_id__/` 开头，懒加载模块从扩展加载。这些文件、懒加载模块的静态依赖和它们的 CSS 会按该内容脚本的匹配规则加入 `web_accessible_resources`。小于 `build.assetsInlineLimit`（默认 4 KB）的图片和普通 Vite 项目一样内联成 `data:` 地址。JS 里的图片地址和懒加载模块的 CSS 需要 `base: './'`，`base` 为绝对路径会让内容脚本按网页解析这些地址，构建会给出警告。注入样式里的背景图不受 `base` 影响。MAIN world 没有 `chrome.runtime`，`import()` 可以用，但内容脚本文件引入超过内联上限的图片时 Chrome 无法运行这个脚本，懒加载模块导入的 CSS 也不会生效，构建会对这两种情况给出警告。和内容脚本共用模块的懒加载模块会并进内容脚本文件，调用 `import()` 时才执行，共用的模块只有一个实例。
 
 插件从 `executeScript({ files })`、`insertCSS({ files })` 和 `registerContentScripts([{ js, css }])` 里收集静态路径，也支持 `browser.scripting.*`。脚本输出为 `scripts/<id>.js`，样式由 Vite 处理，两类引用都会改成对应的产物路径。
 
@@ -351,19 +372,20 @@ chromeExtension({
 | `pageRoot` | string | `'modules'` | 自动发现页面使用的目录。 |
 | `popup` | string | — | `action.default_popup` 的快捷写法。 |
 | `background` | string 或 `BackgroundBuildOptions` | — | 已有产物路径，或 `defineBackground()` 返回的源码入口。 |
-| `contentScripts` | 数组，或 `{ standalone?: boolean; hmr?: boolean; dynamic?: string[] \| Record<string, string> }` | — | Manifest 内容脚本、构建选项和动态入口。 |
+| `contentScripts` | `{ standalone?: boolean; hmr?: boolean; dynamic?: true \| string[] \| Record<string, string> }` | — | 只接受构建选项。`dynamic: true` 沿用默认自动收集，数组或对象用于补充运行时入口。 |
+| `allResourceMatch` | `string[]` | `[]` | 统一覆盖静态脚本和网页可访问资源的网站匹配范围。 |
 | `autoPermissions` | boolean | `true` | 使用 Babel AST 根据 Chrome API 调用推导权限。 |
 | `tailwind` | boolean | `true` | 在 dev 和 build 中编译 Tailwind CSS 4。 |
 | `assetFileNames` | string | 项目 `output.assetFileNames`，其次 `assets/css/[name][extname]` | 生成资源的 Rollup 命名规则。 |
 | `liveReload` | boolean | dev 下为 `true` | 构建到暂存目录，成功后 reload 扩展。 |
 
-`manifest` 是最终配置层：对象递归合并，数组整体替换，显式 `permissions` 与推导出的权限合并。`pages`、`popup`、`background` 和数组形式的 `contentScripts` 是快捷配置，会被显式 `manifest` 覆盖。
+`manifest` 覆盖 `pages`、`popup` 和 `background`。对象递归合并，数组整体替换，显式 `permissions` 与推导出的权限合并。非空 `allResourceMatch` 最后生效。
 
 ### 权限
 
-权限通过 `chrome.*` 和 `browser.*` 的成员表达式做 AST 推导，不使用子串匹配。显式 `manifest.permissions` 会合并并去重。host 权限、`activeTab` 和依赖上下文的权限仍需手动配置。设置 `autoPermissions: false` 可完全关闭推导。未知 API namespace 只会告警，不会自动添加权限。
+权限通过 `chrome.*` 和 `browser.*` 的成员表达式做 AST 推导，不使用子串匹配。Manifest 声明了 `side_panel`（包括自动发现的 `modules/sidepanel/index.html`）时，还会补上 `sidePanel`。显式 `manifest.permissions` 会合并并去重。host 权限、`activeTab` 和依赖上下文的权限仍需手动配置。设置 `autoPermissions: false` 可完全关闭推导。未知 API namespace 只会告警，不会自动添加权限。
 
-构建还会输出 `chrome-extension-diagnostics.json`，记录显式权限和参与构建模块的推导来源。
+构建还会输出 `chrome-extension-diagnostics.json`，记录显式权限和参与构建模块的推导来源。由 Manifest 字段带来的权限，`api` 记录对应字段，例如 `{ "file": "modules/sidepanel/index.html", "api": "manifest.side_panel" }`。
 
 ### 开发
 
@@ -375,7 +397,7 @@ chromeExtension({
 
 普通 Vite 预览或 middleware 模式可以设置 `liveReload: false`。开发 Manifest 会临时加入 dev server 的 host 权限和 CSP `connect-src`；生产构建不包含开发 client、worker 或这些权限。
 
-默认情况下，content script 更新后需要刷新匹配的宿主页面。原地更新需要显式开启：
+默认情况下，修改内容脚本后需要刷新匹配的网页。显式开启 HMR 后，开发构建会为每个支持热更新的条目保留 `chrome-extension-hmr/<序号>/`，其中的文件只开放给该条目匹配的网站。生产构建不生成这些目录。
 
 ```ts
 // vite.config.ts
@@ -411,7 +433,7 @@ pnpm exec chrome-extension-doctor --dev-url http://localhost:5173
 pnpm exec chrome-extension-doctor --cdp http://localhost:9222 --extension-id <id>
 ```
 
-用于检查常见 Manifest V3 字段、CSP 和本地资源引用、权限来源和开发状态。存在 error 时退出码非零。静态和开发检查需要 Node.js 18+；CDP 诊断需要 Node.js 22+。skipped 检查不代表对应 Chrome 运行时场景已通过。Doctor 不是完整的 Manifest schema 校验器，也不会修改项目或 Chrome 配置。
+用于检查常见 Manifest V3 字段、CSP 和本地资源引用、权限来源和开发状态。内容脚本无法按经典脚本运行时报告 `CONTENT_SCRIPT_MODULE_SYNTAX`，`web_accessible_resources` 匹配规则的路径不是 `/*` 时给出 `WAR_MATCH_PATH` 警告，因为 Chrome 目前会拒绝这样的规则。存在 error 时退出码非零。静态和开发检查需要 Node.js 18+；CDP 诊断需要 Node.js 22+。skipped 检查不代表对应 Chrome 运行时场景已通过。Doctor 不是完整的 Manifest schema 校验器，也不会修改项目或 Chrome 配置。
 
 ### 导入路径
 

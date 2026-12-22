@@ -4,6 +4,8 @@
 
 ## 使用
 
+模板项目先运行 `pnpm run build`，再运行 `pnpm run doctor` 读取 JSON 诊断。`-h` 或 `--help` 查看命令参数。路径同时接受 `--dist dist` 和 `--dist=dist`。
+
 安装插件后，可以在扩展项目中运行：
 
 ```bash
@@ -24,6 +26,9 @@ pnpm --filter @example/basic-extension exec chrome-extension-doctor --dist dist 
 
 - Manifest 的常见 MV3 字段、扩展页面 CSP 和本地资源引用。
 - HTML、JavaScript 静态导入、worker/content script、CSS 中可确定的本地引用。
+- Babel 解析 worker 产物及其本地静态依赖。遇到 `import()` 报 `SERVICE_WORKER_DYNAMIC_IMPORT`，包括变量路径。`background.type: "module"` 允许静态导入。扩展页面和内容脚本里的 `import()` 不触发这条检查。
+- `content_scripts[].js` 和 `chrome-extension-dynamic-scripts.json` 列出的脚本能否按经典脚本解析，不能时报告 `CONTENT_SCRIPT_MODULE_SYNTAX`。
+- `web_accessible_resources[].matches` 的路径是否为 `/*`，不是时给出 `WAR_MATCH_PATH` 警告，Chrome 目前会因此拒绝加载扩展。
 - 构建产物中的权限，以及插件生成的权限来源证据。
 - 可选的开发服务状态：revision、building、错误、连接地址与输出目录。
 - 可选的 Chrome/Chromium 扩展加载、worker/page 上下文、注册错误和运行时错误。
@@ -55,8 +60,9 @@ JSON 包含 `ok`、`issues`、`checks` 和 `permissions`。每个 issue 包含�
 
 ```bash
 pnpm exec vitest run packages/vite-plugin-chrome-extension/test/doctor.vitest.ts
+pnpm exec vitest run packages/vite-plugin-chrome-extension/test/doctor-cli.vitest.ts packages/vite-plugin-chrome-extension/test/worker-imports.vitest.ts
 pnpm run test:browser -- --suite doctor
 pnpm run test:coverage
 ```
 
-具体准出条件见 [Doctor 验收标准](../spec/acceptance/extension-doctor.md)，支持状态见 [能力矩阵](../acceptance-matrix.md)。
+详细契约见 [Doctor 验收标准](../spec/acceptance/extension-doctor.md)、[命令行参数](../spec/acceptance/doctor-cli.md)和 [worker 导入检查](../spec/acceptance/worker-imports.md)。支持状态见[能力矩阵](../acceptance-matrix.md)。

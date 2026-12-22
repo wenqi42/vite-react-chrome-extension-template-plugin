@@ -17,18 +17,19 @@
 - `defineManifest` 对象、Promise 和 Vite 环境工厂。
 - `modules/*/index.html` 页面发现，以及 popup/options/sidepanel/devtools 映射。
 - `defineBackground` 稳定编译 background 输出；字符串路径和 `public/background.js` 仍兼容。
-- content script source entry 编译为 standalone IIFE；可关闭 standalone 模式交给项目自行管理。
+- `modules/contentScripts/` 递归发现静态脚本和资源，手写非空 `manifest.content_scripts` 时只使用声明的入口。`allResourceMatch` 统一设置静态脚本与网站资源的匹配范围。
+- 内容脚本源码编译为独立 IIFE，导入的样式随脚本注入，支持引入图片和用 `import()` 按需加载模块。
 - CSS、静态资源和动态 chunk 的 WAR 自动收集与用户配置合并。
 - `defineDynamicResource` 动态资源占位符。
 - Babel AST 权限推导、显式权限合并、未知 namespace warning 和 `autoPermissions: false`；映射覆盖全部已文档化 namespace，空数组表示已确认无需权限，并可用浏览器套件 `permission-map` 在 Playwright Chromium 中交叉验证。
 - Tailwind CSS 4 集成（`@tailwindcss/postcss` 为可选 peer 依赖）和独立 PostCSS 配置支持。
-- `manifest.icons` / `action.default_icon` 的 SVG 引用构建期 warning。
+- `public/icon/icon-<尺寸>.png` 自动补全图标，手写图标优先。声明 `side_panel` 可自动补上 `sidePanel` 权限。
 - `vite dev` 构建到暂存目录，成功后原子发布并自动 reload；content script 可显式 opt-in 原地 HMR，content 模块图含 React 时内置 React Fast Refresh。
 - `contentScripts.dynamic` 声明运行时注入的脚本入口，插件同时从原生 `chrome.scripting` 调用中自动收集：稳定文件名、standalone 输出、映射文件与 WAR。
 - React 与原生 DOM 示例，以及 CLI 的 CSS/Less/Sass、ESLint/Prettier 组合。
 - 模板包含 popup/options/sidepanel/devtools 四个页面模块与 `_locales`（en、zh_CN）i18n 文案。
 - 网络改写示例：side panel 规则管理、当前标签页主动 debugger 附加、响应 header/body 改写，带命中和失败反馈及独立 Playwright Chromium/CDP 验收。
-- Extension Doctor：静态、权限来源、开发服务和真实浏览器诊断。
+- 生成项目自带 `pnpm run doctor`，输出 JSON，检查产物、权限来源和 worker 导入。还可按需连接开发服务和浏览器。
 - 打包与生成项目自动验收：CSS/Less/Sass × ESLint/Prettier × Vite 5/6/7 共 36 组合的安装、构建、产物校验与 Playwright Chromium 加载。
 
 ## 开发 reload 契约
@@ -68,3 +69,6 @@
 - [Network rewrite sidebar](features/case-14-network-rewrite-sidebar.md)
 - [动态 content script 构建](features/case-19-dynamic-content-scripts.md)
 - [模板页面入口与 i18n](features/case-20-template-modules-and-i18n.md)
+- [图标约定与侧栏权限](features/case-21-manifest-conventions.md)
+- [内容脚本里的图片与懒加载](features/case-22-content-script-assets.md)
+- [Extension Doctor](features/case-16-extension-doctor.md)

@@ -27,8 +27,9 @@ pnpm run test:acceptance -- \
 1. 从 tarball 安装 CLI，在仓库外的空目录生成项目。
 2. 从本轮插件 tarball 安装插件，并安装指定 Vite 主版本；拒绝以 symlink 代替插件安装。
 3. 执行 typecheck/build；启用 ESLint 才执行 lint，启用 Prettier 才执行 format:check。关闭工具时检查它没有意外安装。
-4. 检查 Manifest 与输出资源引用闭合，为产物计算 SHA256 标识。
-5. 在独立 Playwright Chromium profile 中加载 unpacked 扩展，检查 popup/options、worker、消息响应、加载状态及运行异常。
+4. 执行 `npm run --silent doctor`。退出码为 0 且 JSON 中 `ok` 为 `true` 才通过。报告保存在每个组合的 `doctor` 字段中。
+5. 独立检查 Manifest 和本地资源引用，为产物计算 SHA256 标识。
+6. 在独立 Playwright Chromium profile 中加载 unpacked 扩展，检查 popup、options、sidepanel、devtools 页面、worker、消息响应和运行异常。
 
 浏览器验收使用真实 `chrome-extension://` 上下文。HTTP 预览不替代扩展加载、权限、CSP 或 worker 验证。
 

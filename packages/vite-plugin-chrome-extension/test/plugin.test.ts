@@ -100,9 +100,6 @@ test("explicit manifest config wins over convention and shorthand config", () =>
     pages: { popup: "modules/popup/index.html" },
     popup: "shortcut.html",
     background: "shortcut-worker.js",
-    contentScripts: [
-      { matches: ["https://example.com/*"], js: ["default.js"] },
-    ],
     manifest: {
       action: { default_popup: "user-popup.html" },
       background: { service_worker: "user-worker.js", type: "module" },

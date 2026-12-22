@@ -60,7 +60,7 @@ const main = async () => {
         await fsExtra.writeJson(pkg, pkgJson, { spaces: 2 })
     }
     const templatedepedencyVersion = fsExtra.readJsonSync('packages/create-chrome-extension/template/package.json')
-    templatedepedencyVersion.dependencies['@vite-react-chrome-extension/plugin'] = packageJson.version
+    templatedepedencyVersion.devDependencies['@vite-react-chrome-extension/plugin'] = packageJson.version
     await fsExtra.writeJson('packages/create-chrome-extension/template/package.json', templatedepedencyVersion, { spaces: 2 })
 
     spawnSync('pnpm', ['install'], { stdio: 'inherit' })

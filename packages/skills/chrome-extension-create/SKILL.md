@@ -86,4 +86,4 @@ For repository template changes, use `pnpm run test:acceptance -- --list --json`
 
 The runner packs CLI/plugin artifacts, installs generated projects outside the repository, runs only selected tools, verifies local references, and loads extensions in Playwright Chromium. Optionally pass `--report <path>` and `--keep`. Inspect final case count, stage exit codes, artifact hashes and browser evidence before claiming full acceptance.
 
-For a generated project's build problems, `pnpm exec chrome-extension-doctor --dist dist --json` reports common Manifest/resource/CSP issues and permission provenance. Add `--dev-url` for dev diagnostics; Chrome checks are explicitly requested with `--cdp` and `--extension-id`, requiring Node.js 22+.
+Run `pnpm run doctor` after `pnpm run build`. This script runs `chrome-extension-doctor --dist dist --json` to check Manifest references, CSP and permission provenance. Older projects can run `pnpm exec chrome-extension-doctor --dist dist --json`. Add `--dev-url` for dev diagnostics. Chrome checks require `--cdp` and `--extension-id` on Node.js 22+.

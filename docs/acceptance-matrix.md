@@ -31,6 +31,11 @@
 | BASE-10 | 可选工具与样式 | 现有 | ESLint/Prettier × CSS/Less/Sass |
 | BASE-11 | 动态 content script 构建 | 现有 | [验收标准](spec/acceptance/dynamic-content-scripts.md)：原生 `chrome.scripting` 调用收集与字面量改写、`contentScripts.dynamic` 声明、稳定文件名、standalone 输出、映射文件与 WAR；Playwright Chromium 注册与注入 |
 | BASE-12 | 模板页面入口与 i18n | 现有 | [验收标准](spec/acceptance/template-modules.md)：popup/options/sidepanel/devtools 四个模块、`_locales` 与 `default_locale`、样式选择对全部模块生效；生成项目 Playwright Chromium 验收 |
+| BASE-13 | 图标约定 | 现有 | [验收标准](spec/acceptance/manifest-conventions.md)：`public/icon/icon-<size>.png` 补全 `icons` 和已有 `action` 的 `default_icon`，手写字段优先；独立验收，见 [图标约定与侧栏权限](features/case-21-manifest-conventions.md) |
+| BASE-14 | 侧栏权限推导 | 现有 | [验收标准](spec/acceptance/manifest-conventions.md)：声明 `side_panel` 时补上 `sidePanel`，记录 Manifest 来源，遵守 `autoPermissions: false`；独立验收 |
+| BASE-15 | content script 导入 CSS | 现有 | [验收标准](spec/acceptance/content-script-css.md)：导入的样式写入对应 `content_scripts[].css`，浏览器套件 `content-script-css` 在 Playwright Chromium 中验证 ISOLATED 和 MAIN 样式生效；独立验收 |
+| BASE-16 | 内容脚本图片与懒加载 | 现有 | [验收标准](spec/acceptance/content-script-assets.md) 覆盖图片、背景图、`import()`、共享模块、HMR 与 Doctor 诊断，见 [CASE-22](features/case-22-content-script-assets.md)。独立验收 |
+| BASE-17 | 静态脚本目录和匹配范围 | 现有 | [验收标准](spec/acceptance/content-script-conventions.md) 覆盖 `modules/contentScripts/`、`manifest.content_scripts`、`allResourceMatch`、类型和重复注入。独立验收 |
 | DEV-01 | 页面自动 reload | 现有 | page-only source edit |
 | DEV-02 | worker/extension reload | 现有 | background/content/Manifest edit |
 | DEV-03 | 失败构建保护 | 现有 | syntax error、late write error、public 删除 |
@@ -43,6 +48,8 @@
 | SITE-01 | Astro 中英文文档站点 | 现有 | `site` workspace 的 Astro/Tailwind/PostCSS 构建、首页/功能/指南三页 × 中英双路由、语言切换、命令复制、自托管字体与 `motion` 动效；面向使用者，不含仓库验收命令；线上站点 <https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/>；见 [技术库文档站点](features/case-18-library-site.md) |
 | QA-01 | 打包与生成项目自动验收 | 现有 | [验收标准](spec/acceptance/acceptance-pipeline.md)：CSS/Less/Sass × ESLint × Prettier × Vite 5/6/7 共 36 组合、Playwright Chromium、CI |
 | DX-01 | Extension doctor | 现有 | [验收标准](spec/acceptance/extension-doctor.md)：静态、权限来源、开发服务、浏览器、外部 bin |
+| DX-02 | Worker 导入检查 | 现有 | [验收标准](spec/acceptance/worker-imports.md) 覆盖 worker 及其静态依赖的 `import()`，含循环依赖和转导出。独立验收 |
+| DX-03 | 模板 Doctor 命令 | 现有 | [模板验收](spec/acceptance/template-doctor.md) 与 [CLI 验收](spec/acceptance/doctor-cli.md) 覆盖参数、JSON、退出码和 36 个外部项目。独立验收 |
 
 ## 必跑命令
 

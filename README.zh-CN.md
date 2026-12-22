@@ -51,11 +51,13 @@ function saveTheme() {
 | Manifest 字段 | 构建依据 |
 | --- | --- |
 | `action.default_popup`、`options_ui`、`side_panel`、`devtools_page` | `modules/` 下各页面的 `index.html`。删掉 `modules/options`，`options_ui` 也会随之消失 |
+| `icons`、`action.default_icon` | `public/icon/` 里 `icon-16.png`、`icon-128.png` 这类文件。扩展有 `action` 时才写 `default_icon` |
 | `background` | `defineBackground('src/background.ts')` 指定的 worker 源码 |
-| `permissions` | 代码里的 `chrome.*` API 调用，例如 `chrome.scripting` 对应 `scripting` |
-| `content_scripts` 的 `js` 和 `css` | 你写的 `.ts`、`.css` 源文件路径，构建后换成产物路径 |
+| `permissions` | 代码里的 `chrome.*` API 调用，例如 `chrome.scripting` 对应 `scripting`。有侧栏页面时还会补上 `sidePanel` |
+| `content_scripts` 的 `js` 和 `css` | 你写的 `.ts`、`.css` 源文件路径，以及脚本里 `import` 的 CSS，构建后换成产物路径 |
+| `web_accessible_resources` | 内容脚本运行时要从扩展请求的文件，包括引入的图片、样式里的背景图，以及 `import()` 单独加载的模块和它的依赖 |
 
-名称、版本、图标和主机权限写在 `manifest` 选项里，内容脚本的匹配规则也由你决定。`activeTab` 和 `nativeMessaging` 需要自己声明。有侧栏页面但代码没有调用 `chrome.sidePanel` 时，同样要声明 `sidePanel`。你写的值会覆盖生成结果，显式权限会与推导出的权限合并。想知道某个权限来自哪段代码，可以[用 Doctor 查看来源](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/guide/#permissions)。
+名称、版本和主机权限写在 `manifest` 选项里，内容脚本的匹配规则也由你决定。`activeTab` 和 `nativeMessaging` 需要自己声明。你写的值会覆盖生成结果。手写了 `icons` 或 `action.default_icon` 时，对应字段完全按你写的输出。显式权限会与推导出的权限合并。想知道某个权限来自哪段代码，可以[用 Doctor 查看来源](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/guide/#permissions)。
 
 脚手架生成 React + TypeScript 项目。构建插件可单独安装，支持 Vite 5、6、7，目标是 Chrome Manifest V3。目前没有 Firefox 构建目标，扩展页面刷新时会重置页面状态。
 
@@ -76,7 +78,7 @@ pnpm run dev
 
 ```bash
 pnpm run build
-pnpm exec chrome-extension-doctor --dist dist --json
+pnpm run doctor
 ```
 
 如果 pnpm 项目在 `vite.config.ts` 报 `chunk` 或 `asset` 隐式 `any`，尝试 `pnpm exec tsc --noEmit --preserveSymlinks false`。若通过，将 `tsconfig.json` 的 `compilerOptions.preserveSymlinks` 改为 `false` 再构建。
@@ -103,7 +105,7 @@ ESLint、Prettier、Tailwind CSS 和样式预处理器可以独立选择。CLI �
 - Tailwind CSS 4（`--no-tailwind` 时改为普通样式表，并从依赖中移除 `tailwindcss` 与 `@tailwindcss/postcss`）
 - `@types/chrome`
 - `pnpm-workspace.yaml`，预先允许 esbuild 的安装脚本，让 pnpm 12+ 的 `pnpm install` 直接可用
-- `pnpm run dev`、`pnpm run build`、`pnpm run typecheck`
+- `pnpm run dev`、`pnpm run build`、`pnpm run typecheck`、`pnpm run doctor`。已有项目可直接运行 `pnpm exec chrome-extension-doctor --dist dist --json`。
 
 样式选择对四个页面模块统一生效；页面样式表按模块命名（`assets/css/popup.css` 等）。不需要的入口删除对应模块目录即可，Manifest 会随之少声明一项。详见 [模板页面入口与 i18n](docs/features/case-20-template-modules-and-i18n.md)。
 
@@ -148,25 +150,44 @@ export default defineConfig({
 | `modules/options/index.html` | `options_ui.page` |
 | `modules/sidepanel/index.html` | `side_panel.default_path` |
 | `modules/devtools/index.html` | `devtools_page` |
+| `modules/contentScripts/**` | 内容脚本、注入样式和网页可访问资源 |
 
 `pages` 可以传对象指定入口，也可以传 `false` 关闭自动发现；`pageRoot` 可以修改约定目录。
 
+扩展图标放在 Vite `public/` 下的 `icon/` 目录，按 `icon-<尺寸>.png` 命名，例如 `public/icon/icon-16.png`、`icon-32.png`、`icon-48.png`、`icon-128.png`。构建会把 `icon/icon-16.png` 这样的路径写进 `icons`，Manifest 有 `action` 时也写进 `action.default_icon`，但不会为了图标新建 `action`。只要手写了 `icons` 或 `action.default_icon`，对应字段就完全按手写的值输出。`publicDir` 为 `false` 时不读取图标。
+
 没有 popup 页面入口时，`action` 可以只配置 `default_title` 或图标，无需声明 popup。例如侧栏项目可在 background 使用 `chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })`，由扩展图标打开侧栏。若存在自动发现的 popup 页面，需移除该入口或调整 `pages` 配置。
+
+## 内容脚本放在哪里
+
+比如给文档站加一个阅读按钮，把 `reader.ts`、`reader.css` 和 `icons/read.png` 放进 `modules/contentScripts/`，再指定网站即可。
+
+```ts
+chromeExtension({ allResourceMatch: ['https://docs.example.com/*'] })
+```
+
+插件递归查找 JS、TS 和 CSS 入口，把产物写入 `content_scripts[].js` 和 `css`。被其他模块导入的辅助文件、懒加载模块和运行时注入的脚本不会再作为独立入口自动执行。图片、音频等独立文件按项目相对路径复制，例如 `chrome.runtime.getURL('modules/contentScripts/icons/read.png')`。入口和独立资源会加入 `web_accessible_resources`，目录里只放允许匹配网页访问的文件。
+
+要给不同网站指定不同脚本，用 `manifest.content_scripts` 列出入口。非空列表会关闭目录扫描，依赖和 `import()` 仍由构建收集。省略列表或写 `[]` 都会启用扫描。旧版顶层 `contentScripts: [...]` 请移到 `manifest.content_scripts`。
+
+**匹配优先级**　非空 `allResourceMatch` 覆盖静态脚本和所有按网站匹配的资源分组，包括手写的 `matches`。只按 `extension_ids` 授权的分组保持不变。省略或传 `[]` 时保留各自匹配规则，静态脚本和自动资源分组缺省使用 `http://*/*` 和 `https://*/*`。这个选项不写入 `host_permissions`，也不改运行时的注册调用。
 
 ## 插件 API
 
 ```ts
 chromeExtension({
-  manifest,
+  manifest: {
+    content_scripts: [{
+      matches: ['https://example.com/*'],
+      js: ['src/content.ts'],
+      css: ['src/content.css'],
+    }],
+  },
   pages,
   pageRoot: 'modules',
   popup: 'modules/popup/index.html',
   background: 'background.js',
-  contentScripts: [{
-    matches: ['https://example.com/*'],
-    js: ['src/content.ts'],
-    css: ['src/content.css'],
-  }],
+  contentScripts: { standalone: true },
   autoPermissions: true,
   tailwind: true,
   assetFileNames: 'assets/[name]-[hash][extname]',
@@ -176,7 +197,7 @@ chromeExtension({
 
 - `manifest`：最终 Manifest 覆盖层，支持对象、Promise 和 Vite 环境工厂。
 - `background`：字符串表示稳定输出路径；`defineBackground()` 会把 TS/JS source entry 纳入构建。
-- `contentScripts`：数组替换 `content_scripts`；source entry 默认输出 standalone IIFE。传 `{ standalone: false }` 时由项目自行管理输出。
+- `contentScripts` 只管构建选项。内容脚本默认生成独立 IIFE，`standalone: false` 时自行管理输出。`dynamic: true` 沿用默认自动收集，数组或对象可补充运行时注入入口。
 - `contentScripts: { hmr: true }`：显式开启 content script 原地更新，配合 `@vite-react-chrome-extension/plugin/client` 的生命周期 API 管理清理和数据保留，见下文。
 - `autoPermissions`：默认开启，使用 Babel AST 分析 `chrome.*` / `browser.*`。`false` 时完全关闭自动补充。
 - `tailwind`：默认开启 Tailwind CSS 4。`@tailwindcss/postcss` 是可选 peer 依赖，需要项目自行安装；未安装且未设为 `false` 时构建直接报错。已有独立 PostCSS 配置时设为 `false`。
@@ -184,13 +205,34 @@ chromeExtension({
 - `liveReload`：默认开启，仅对 `vite dev` 生效；设为 `false` 时只运行普通 Vite 预览。
 - `defineDynamicResource()`：声明包含 `<dynamic_resource>` 的 WAR 分组。
 
-插件会把 Manifest 中可解析的 background、content script 和页面 source entry 纳入 Vite 输入，并在输出阶段回写真实文件名。content script 的 CSS、静态资源和动态 chunk 会合并到 `web_accessible_resources`。
+插件会把 Manifest 中可解析的 background、content script 和页面 source entry 纳入 Vite 输入，并在输出阶段回写真实文件名。内容脚本及其静态依赖 `import` 的 CSS 会追加到该条目的 `content_scripts[].css`，排在手写样式之后，由 Chrome 注入页面。这些样式作用于整个网页，需要隔离时用 `?inline` 导入，再挂到 Shadow DOM 里。
+
+### 内容脚本里的图片和 `import()`
+
+Chrome 按经典脚本执行内容脚本。源码可以写静态 `import`，插件会在构建时处理。`type: 'module'` 用于后台 worker，`defineBackground()` 默认设置它。worker 可以静态导入，使用 `import()` 时 Doctor 会报 `SERVICE_WORKER_DYNAMIC_IMPORT`。
+
+内容脚本可以直接 `import` 图片，在 CSS 里写 `url()` 背景图，也可以用 `import()` 按需加载模块。构建会把这些地址指向扩展里的文件，再把文件加入 `web_accessible_resources`，分组的匹配规则与该内容脚本相同。小于 `build.assetsInlineLimit`（默认 4 KB）的图片和普通 Vite 项目一样内联成 `data:` 地址。
+
+```ts
+import logo from './logo.png'
+
+image.src = logo // chrome-extension://<扩展 id>/assets/...
+button.onclick = async () => (await import('./reader')).open()
+```
+
+- JS 里的图片地址和懒加载模块的 CSS 需要 `base: './'`，模板默认就是这样配置的。`base` 是绝对路径时，它们会按网页解析，构建会给出警告。注入样式里的背景图不受 `base` 影响。
+- ISOLATED world 里，懒加载模块导入的 CSS 会以 `<link>` 加到页面上。
+- MAIN world 拿不到 `chrome.runtime`。那里的 `import()` 可以用，单独成文件的懒加载模块里的图片也能显示。内容脚本文件直接引入或通过并进来的懒加载模块引入超过内联上限的图片时，Chrome 无法运行这个脚本，懒加载模块导入的 CSS 也不会生效。构建会对这两种情况给出警告，Doctor 也会报告前一种。
+- 懒加载模块和内容脚本共用某个模块时，构建会把它并进内容脚本文件，调用 `import()` 时才执行。共用的模块只有一个实例，`React.lazy` 可以照常使用。
+- 通过 `chrome.scripting` 注入的脚本按 ISOLATED world 构建。
+
+完整规则见[内容脚本里的图片与 import()](docs/features/case-22-content-script-assets.md)。
 
 `manifest.icons` 或 `action.default_icon` 引用 `.svg` 时，构建会输出 warning：Chrome 只加载栅格格式的 manifest 图标，SVG 会被静默替换为首字母图标且不报错。`pnpm run verify:extension` 也会把这类引用列为 warning。
 
 ## 自动权限
 
-插件按 AST 成员访问推导权限，不使用字符串搜索。显式 `manifest.permissions` 会和推导结果去重合并，host permissions、`activeTab` 以及依赖上下文的权限仍需手动声明。
+插件按 AST 成员访问推导权限，不使用字符串搜索。Manifest 声明了 `side_panel`（包括自动发现的侧栏页面）时，还会补上 `sidePanel`。显式 `manifest.permissions` 会和推导结果去重合并，host permissions、`activeTab` 以及依赖上下文的权限仍需手动声明。
 
 `chrome.runtime` 的生命周期、普通消息和 reload 不需要额外权限；`connectNative`、`sendNativeMessage` 等 native messaging API 仍需显式声明 `nativeMessaging`。未知 API namespace 只产生 warning，不会自动加入危险权限。
 
@@ -203,7 +245,7 @@ pnpm run test:browser -- --suite permission-map  # 用真实 Chromium 交叉验�
 
 权限映射浏览器套件会在 Playwright Chromium 中分别加载"无权限"和"全权限"两个扩展，报告每个 namespace 的可用性：只有加权限才出现但映射为空的 namespace 视为错误，权限名不被 Chrome 识别也会报错。平台或上下文受限的 namespace（例如 ChromeOS 专用 API）标记为无法验证。
 
-构建同时输出 `chrome-extension-diagnostics.json`，记录显式权限和参与构建模块的 AST 推导来源。它供 Doctor 诊断，不改变 Manifest 中的权限合并规则，也不推导 host permissions。
+构建同时输出 `chrome-extension-diagnostics.json`，记录显式权限和参与构建模块的 AST 推导来源。由 Manifest 字段带来的权限，来源的 `api` 记录对应字段，例如 `manifest.side_panel`。它供 Doctor 诊断，不改变 Manifest 中的权限合并规则，也不推导 host permissions。
 
 ## Extension Doctor
 
@@ -215,7 +257,7 @@ pnpm exec chrome-extension-doctor --dist dist --json
 
 `--root` 指定项目目录；`--dev-url http://localhost:5173` 检查开发服务状态与输出目录；`--cdp http://localhost:9222 --extension-id <id>` 检查 Chrome 中已加载的扩展、worker/page 上下文与运行错误。静态和开发服务检查需要 Node.js 18+，CDP 诊断需要 Node.js 22+。
 
-报告区分显式权限、AST 推导和未知来源，每项问题提供 code、位置与修复提示；未请求的检查标为 skipped。存在 error 时返回非零。Doctor 检查常见 MV3 配置和资源引用，不提供完整 Chrome schema 验证，也不修改项目或 Chrome 配置。用法和限制见 [Doctor](docs/features/case-16-extension-doctor.md)。
+报告区分显式权限、AST 推导和未知来源，每项问题提供 code、位置与修复提示；未请求的检查标为 skipped。存在 error 时返回非零。内容脚本无法按经典脚本运行时报告 `CONTENT_SCRIPT_MODULE_SYNTAX`。`web_accessible_resources` 的匹配规则路径不是 `/*` 时报告 `WAR_MATCH_PATH` 警告，Chrome 目前会因此拒绝加载扩展。Doctor 检查常见 MV3 配置和资源引用，不提供完整 Chrome schema 验证，也不修改项目或 Chrome 配置。用法和限制见 [Doctor](docs/features/case-16-extension-doctor.md)。
 
 ## 开发自动 reload
 
@@ -257,7 +299,7 @@ content script 模块图包含 React 时，`contentScripts: { hmr: true }` 内�
 
 未使用生命周期或不兼容的条目会诊断并回退到完整 reload；background、Manifest 或与其他运行入口共享的依赖变化仍重载扩展。开发服务同地址重启可重连，扩展页面可能因 session 切换刷新。`liveReload: false` 关闭此开发层。
 
-HMR 开发产物增加注入所需 `scripting` 与匹配 host 权限，使用扩展内的本地脚本和 Chrome 样式注入；生产会移除开发新增部分，保留用户显式权限。完整用法、初始 CSS 时序和匹配回退限制见 [Content script HMR](docs/features/case-07-content-reload-boundaries.md)。
+开启 HMR 后，开发构建会临时增加注入所需的 `scripting` 和对应的主机权限。每个支持热更新的条目都有独立的 `chrome-extension-hmr/<序号>/`，只开放给该条目匹配的网站。生产构建不包含这些目录和临时权限。首次注入 CSS 的时机和回退条件见 [Content script HMR](docs/features/case-07-content-reload-boundaries.md)。
 
 ## 动态 content script
 
@@ -408,6 +450,7 @@ docs/                                   能力、兼容性和验收文档
 - [技术库文档站点](docs/features/case-18-library-site.md)
 - [动态 content script 构建](docs/features/case-19-dynamic-content-scripts.md)
 - [模板页面入口与 i18n](docs/features/case-20-template-modules-and-i18n.md)
+- [图标约定与侧栏权限](docs/features/case-21-manifest-conventions.md)
 - [示例索引](examples/README.md)
 
 网络改写示例需要先打开 HTTP/HTTPS 网页，在侧栏点击 `Attach active tab`，再保存规则并重新发起请求。`No tab attached` 表示尚未开始拦截，保存规则不会自动附加。已完成的响应不会被追溯修改。

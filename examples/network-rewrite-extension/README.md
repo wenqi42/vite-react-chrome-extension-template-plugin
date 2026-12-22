@@ -87,7 +87,7 @@ return {
 
 ## 图标
 
-`public/icon-{16,32,48,128}.png` 是扩展图标，manifest 的 `icons` 与 `action.default_icon` 直接引用这些 PNG。
+`public/icon/icon-{16,32,48,128}.png` 是扩展图标。配置里不写 `icons` 和 `action.default_icon`，插件按图标约定把这些 PNG 写进两个字段。
 
 Chrome 只加载栅格格式的 manifest 图标：实测 Chrome 151 对 SVG 引用会静默回退为首字母图标，并且不产生任何 manifest 或运行时错误。因此插件在构建时对 `.svg` 图标引用输出 warning，`pnpm run verify:extension` 也会把它列为 warning。
 

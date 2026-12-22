@@ -6,13 +6,13 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "doctor": "chrome-extension-doctor --dist dist --json",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview"
   },
   "dependencies": {
     "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "@vite-react-chrome-extension/plugin": "0.1.5"
+    "react-dom": "^18.3.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.0",
@@ -22,7 +22,7 @@
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
     "vite": "^5.4.8",
-    "@vite-react-chrome-extension/plugin": "^0.0.2",
+    "@vite-react-chrome-extension/plugin": "0.1.5",
     "typescript": "^5.6.2"
   }
 }

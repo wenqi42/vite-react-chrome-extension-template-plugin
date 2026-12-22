@@ -82,7 +82,7 @@ async function main() {
       await fs.rm(temporaryReport, { force: true })
     }
   }
-  async function stage(owner, name, command, args, cwd, directory = evidenceRoot) {
+  async function stage(owner, name, command, args, cwd, directory = evidenceRoot, validate) {
     assertRunning()
     const logPath = path.join(directory, `${name.replace(/[^\w.-]+/g, '-')}.log`)
     const record = { name, status: 'FAIL', command: [command, ...args], cwd, exitCode: null, log: logPath, startedAt: new Date().toISOString() }
@@ -113,6 +113,7 @@ async function main() {
       assertRunning()
       if (timedOut) throw new Error(`${name} timed out after 10 minutes; see ${logPath}`)
       if (result.code !== 0) throw new Error(`${name} failed (${result.signal ?? result.code}); see ${logPath}`)
+      validate?.(stdout)
       record.status = 'PASS'
       return stdout
     } catch (error) {
@@ -203,6 +204,10 @@ async function main() {
           await stage(result, name, npm, ['run', name], project, evidenceDir)
         }
         const dist = path.join(project, 'dist')
+        await stage(result, 'doctor', npm, ['run', '--silent', 'doctor'], project, evidenceDir, stdout => {
+          result.doctor = JSON.parse(stdout)
+          if (result.doctor.ok !== true) throw new Error('Extension Doctor reported a failed build check')
+        })
         const output = await stage(result, 'artifact-check', process.execPath, [
           path.join(repository, 'dist/scripts/verify-extension-build.js'), '--dist', dist, '--json',
         ], project, evidenceDir)

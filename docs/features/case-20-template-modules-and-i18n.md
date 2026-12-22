@@ -8,6 +8,7 @@
 
 - `modules/popup`、`modules/options`、`modules/sidepanel`、`modules/devtools`：每个模块自带 `index.html`、`index.tsx` 和 `<模块名>.css`。
 - `modules/background/background.ts`：独立 background 入口。
+- `pnpm run build` 后运行 `pnpm run doctor`，等同于 `pnpm exec chrome-extension-doctor --dist dist --json`。静态检查通过后仍需在 Chrome 验证交互，见[模板 Doctor 验收](../spec/acceptance/template-doctor.md)。
 - `public/_locales/en/messages.json` 与 `public/_locales/zh_CN/messages.json`。
 
 页面由插件的 `modules/*/index.html` 约定发现，Manifest 自动声明 `action.default_popup`、`options_ui.page`、`side_panel.default_path` 和 `devtools_page`；模板 Manifest 声明 `sidePanel` 权限。删除某个模块目录即可移除对应入口。

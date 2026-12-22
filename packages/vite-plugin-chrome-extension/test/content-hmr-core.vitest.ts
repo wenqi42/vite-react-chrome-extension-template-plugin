@@ -23,7 +23,7 @@ function chunk(fileName: string, code = 'globalThis.fixtureRevision = 1', overri
 }
 type FixtureManifest = {
   manifest_version: number; name: string; version: string
-  content_scripts: Array<{ matches: string[]; js: string[]; world?: string; [key: string]: unknown }>
+  content_scripts: Array<{ matches: string[]; js: string[]; world?: 'MAIN' | 'ISOLATED'; [key: string]: unknown }>
   permissions?: string[]
   host_permissions?: string[]
 }

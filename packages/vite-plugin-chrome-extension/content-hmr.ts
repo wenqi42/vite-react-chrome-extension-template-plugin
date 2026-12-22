@@ -20,6 +20,16 @@ export interface ContentHmrEntry {
 
 export const CONTENT_HMR_MARKER = "chrome-extension:content-script-versions";
 export const CONTENT_HMR_READY = "chrome-extension:content-script-ready";
+/**
+ * Extension URL prefix that Chrome localizes in extension stylesheets. The
+ * build writes it into injected stylesheets, whose relative URLs would
+ * otherwise resolve against the web page.
+ */
+export const EXTENSION_URL_PREFIX = "chrome-extension://__MSG_@@extension_id__/";
+
+// Chrome keeps the loaded WAR until the next extension reload. Give each
+// registration its own directory so new filenames work without widening access.
+export const contentHmrDirectory = (index: number) => `chrome-extension-hmr/${index}/`;
 
 /** Prepare stable, local Chrome content-script files for a development build. */
 export function prepareContentHmr(
@@ -57,6 +67,10 @@ export function prepareContentHmr(
     const styles = [...css].map((file) => read(file)?.replace(
       /url\(\s*(["']?)([^"')]+)\1\s*\)/g,
       (original, quote: string, url: string) => {
+        // insertCSS does not localize CSS text, so resolve these at runtime too.
+        if (url.startsWith(EXTENSION_URL_PREFIX)) {
+          return `url(${quote}__CHROME_EXTENSION_ASSET__/${contentHmrDirectory(index)}${url.slice(EXTENSION_URL_PREFIX.length)}${quote})`;
+        }
         if (/^(?:[a-z][a-z\d+.-]*:|\/\/|#|<)/i.test(url)) return original;
         const asset = url.startsWith("/") ? url.slice(1) : path.posix.normalize(path.posix.join(path.posix.dirname(file), url));
         return `url(${quote}__CHROME_EXTENSION_ASSET__/${asset}${quote})`;
@@ -64,8 +78,8 @@ export function prepareContentHmr(
     ));
     // Entries whose loading semantics cannot be reproduced remain on the
     // existing full-reload path instead of pretending they support HMR.
-    if (sources.some((source: string | undefined) => source === undefined ||
-        parse(source, { sourceType: "module" }).program.body.some((node) => node.type === "ImportDeclaration" || node.type.startsWith("Export"))) ||
+    if (!sources.every((source): source is string => source !== undefined) ||
+        sources.some((source) => parse(source, { sourceType: "module" }).program.body.some((node) => node.type === "ImportDeclaration" || node.type.startsWith("Export"))) ||
         styles.some((source: string | undefined) => source === undefined) ||
         (js.length > 0 && !js.some((file: string) => {
           const chunk = bundle[file];
@@ -76,13 +90,22 @@ export function prepareContentHmr(
       return;
     }
     const id = `content-${index}`;
+    const directory = contentHmrDirectory(index);
+    if (publicDir && fs.existsSync(path.join(publicDir, directory))) {
+      throw new Error(`[chrome-extension] ${directory} is reserved for content HMR.`);
+    }
+    manifest.web_accessible_resources = [
+      ...(Array.isArray(manifest.web_accessible_resources) ? manifest.web_accessible_resources : []),
+      { matches: registration.matches, resources: [`${directory}*`] },
+    ];
     const files = sources.map((source: string, fileIndex: number) => {
       const file = `chrome-extension-content-${index}-${fileIndex}.js`;
       emit(file, source);
       return file;
     });
     const hash = createHash("sha256").update(sources.join("\n")).digest("hex");
-    const initial = `chrome-extension-content-${index}-initial.js`;
+    // Keep the directory present even before this entry imports its first asset.
+    const initial = `${directory}initial.js`;
     emit(initial, `(() => { const key = Symbol.for(${JSON.stringify(CONTENT_HMR_MARKER)}); const versions = globalThis[key] ||= {}; versions[${JSON.stringify(id)}] = ${JSON.stringify(hash)}; })();\n`);
     registration.js = [...files, initial];
     delete registration.css;
