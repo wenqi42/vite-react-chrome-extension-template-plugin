@@ -291,6 +291,8 @@ Builds also emit `chrome-extension-diagnostics.json` with explicit permissions a
 
 ## Extension Doctor
 
+Doctor distinguishes bare dynamic imports from missing files. For runtime asset selection, `import.meta.glob` can map a known file set to Vite's emitted URLs. See [resource path checks](docs/features/case-16-extension-doctor.md#静态资源与运行时路径).
+
 Inspect a built extension:
 
 ```bash

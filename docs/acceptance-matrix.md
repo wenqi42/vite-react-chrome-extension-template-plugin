@@ -13,7 +13,7 @@
 | CSS、图片与懒加载 | 声明的 CSS 排在导入样式之前。浏览器能加载图片及独立模块。共享状态按次注入复用，内联模块首次调用才初始化。直接调用 `makeStandaloneContentChunk()` 时使用 `await` | BASE-05、BASE-15、BASE-16 [二次打包](spec/acceptance/content-script-bundling.md) |
 | 图标与侧栏 | 按字段检查手写图标优先级。仅有 `side_panel` 时检查 `sidePanel` 推导来源，并验证关闭推导后的输出 | BASE-13、BASE-14 [Manifest 约定](spec/acceptance/manifest-conventions.md) |
 | 开发更新 | 热更新后图片和懒模块使用新产物，网站只能访问对应条目的更新目录。检查单次挂载、输入和 hooks 状态，动态注入入口仍走完整重载 | DEV-05、DEV-08、BASE-11 [热更新](spec/acceptance/content-hmr.md) |
-| 模板与诊断 | 生成项目只在 `devDependencies` 中声明一次插件。`build` 后执行 `doctor`，区分 worker 动态导入错误、内容脚本语法错误和资源匹配路径警告 | QA-01、DX-01 至 DX-03 [模板检查](spec/acceptance/template-doctor.md) |
+| 模板与诊断 | 生成项目只在 `devDependencies` 中声明一次插件。`build` 后执行 `doctor`，区分 worker 动态导入错误、内容脚本语法错误、资源匹配路径警告与无法静态解析的裸导入 warning | QA-01、DX-01 至 DX-03 [模板检查](spec/acceptance/template-doctor.md) |
 
 本轮运行时独立验收基于 `810a76c` 的本地打包产物。根 Vitest 332 项、Chromium 141.0.7390.37 浏览器回归 29 项，以及 Vite 5.4.21、6.4.6、7.3.8 生成项目 36 组均通过。浏览器回归覆盖 ISOLATED、MAIN、worker、扩展页面与真实侧栏。版本号变更与 npm 发布由维护者另行执行。
 
@@ -64,7 +64,7 @@
 | APP-01 | Network rewrite sidebar fixture | 现有 | 示例 39 项回归 + Playwright Chromium/CDP 30 项检查；真实 SIDE_PANEL、Fetch/XHR、header/body 改写、失败回退、URL 通配符、规则导入导出和脚本 console，见 [验收标准](spec/acceptance/network-rewrite.md) |
 | SITE-01 | Astro 中英文文档站点 | 现有 | `site` workspace 的 Astro/Tailwind/PostCSS 构建、首页/功能/指南三页 × 中英双路由、语言切换、命令复制、自托管字体与 `motion` 动效；面向使用者，不含仓库验收命令；线上站点 <https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/>；见 [技术库文档站点](features/case-18-library-site.md) |
 | QA-01 | 打包与生成项目自动验收 | 现有 | [验收标准](spec/acceptance/acceptance-pipeline.md) 覆盖 CSS/Less/Sass × ESLint × Prettier × Vite 5/6/7 共 36 组。每组从本地包创建项目，执行类型检查、构建、Doctor、产物检查与 Playwright Chromium 加载 |
-| DX-01 | Extension doctor | 现有 | [验收标准](spec/acceptance/extension-doctor.md)：静态、权限来源、开发服务、浏览器、外部 bin |
+| DX-01 | Extension doctor | 现有 | [验收标准](spec/acceptance/extension-doctor.md)：静态、权限来源、开发服务、浏览器、外部 bin；裸模块 specifier 保持 warning，Node 内置模块不作为本地缺失文件 |
 | DX-02 | Worker 导入检查 | 现有 | [验收标准](spec/acceptance/worker-imports.md) 覆盖 worker 及其静态依赖的 `import()`，含循环依赖和转导出。独立验收 |
 | DX-03 | 模板 Doctor 命令 | 现有 | [模板验收](spec/acceptance/template-doctor.md) 与 [CLI 验收](spec/acceptance/doctor-cli.md) 覆盖参数、JSON、退出码和 36 个外部项目。独立验收 |
 

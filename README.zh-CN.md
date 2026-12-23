@@ -291,6 +291,8 @@ pnpm run test:browser -- --suite permission-map  # 用真实 Chromium 交叉验�
 
 ## Extension Doctor
 
+Doctor 会区分裸动态导入和缺失文件。需要在运行时选择资源时，可以用 `import.meta.glob` 映射构建时已知的文件集与 Vite 输出 URL，详见[资源路径检查说明](docs/features/case-16-extension-doctor.md#静态资源与运行时路径)。
+
 检查已构建的扩展：
 
 ```bash

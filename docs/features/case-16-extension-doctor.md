@@ -26,6 +26,7 @@ pnpm --filter @example/basic-extension exec chrome-extension-doctor --dist dist 
 
 - Manifest 的常见 MV3 字段、扩展页面 CSP 和本地资源引用。
 - HTML、JavaScript 静态导入、worker/content script、CSS 中可确定的本地引用。
+- 字面量 `import()` 引用 Node 内置模块时，Doctor 不会将它当作 dist 文件检查。其他裸模块名报告 `IMPORT_SPECIFIER_UNRESOLVED` 警告，表示尚未确认浏览器能解析。相对路径和根路径仍按本地资源检查。
 - Babel 解析 worker 产物及其本地静态依赖。遇到 `import()` 报 `SERVICE_WORKER_DYNAMIC_IMPORT`，包括变量路径。`background.type: "module"` 允许静态导入。扩展页面和内容脚本里的 `import()` 不触发这条检查。
 - `content_scripts[].js` 和 `chrome-extension-dynamic-scripts.json` 列出的脚本能否按经典脚本解析，不能时报告 `CONTENT_SCRIPT_MODULE_SYNTAX`。
 - `web_accessible_resources[].matches` 的路径是否为 `/*`，不是时给出 `WAR_MATCH_PATH` 警告，Chrome 目前会因此拒绝加载扩展。
@@ -57,6 +58,28 @@ JSON 包含 `ok`、`issues`、`checks` 和 `permissions`。每个 issue 包含�
 ## 限制与验证
 
 无法静态确定的运行时 URL、任意脚本生成的路径和完整 Chrome schema 不在静态诊断保证范围内。无活动 worker 时，Doctor 不会把声明了 background 的扩展判定为运行时通过；可先在 Chrome/Chromium 扩展管理页唤醒并检查 worker 后重新诊断。诊断反映当前构建目录和浏览器状态，不是持续监控。
+
+### 静态资源与运行时路径
+
+Vite 可以改写构建时能识别的静态资源引用。例如 `import modelUrl from './model.bin?url'` 会将资源作为构建产物输出，导入返回最终产物路径。带哈希的资源可能位于 `dist/assets/`，不要假设打包后仍能按源码里的相对路径访问。
+
+如果要在运行时按文件名选择资源，可以用 `import.meta.glob` 预先枚举构建时已知的文件，让 Vite 收集它们并返回最终 URL。
+
+```ts
+const modelUrls = import.meta.glob('./models/*.bin', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+}) as Record<string, string>
+
+const modelUrl = modelUrls[`./models/${selectedModel}.bin`]
+```
+
+这里的 glob 模式是构建时确定的，因此匹配到的文件会进入产物，映射中的 URL 也会指向带哈希的最终文件。运行时选择只能发生在映射已包含的文件范围内。若路径来自无法预先列举的任意值，Vite 无法可靠发现并改写目标，需要项目自行保证它与实际产物位置一致。`public/` 中的文件会按原路径复制，也可以用于需要稳定路径的资源。Doctor 会检查生成文件中可识别的引用，但无法保证运行时拼出的任意 URL 指向已打包的文件。
+
+Worker 等文件也遵循这个边界。Vite 可以处理静态可分析的 `new URL('./worker.ts', import.meta.url)` 引用。若 URL 在运行时由字符串或变量拼出，就需要应用自己确保它与输出文件位置一致。
+
+裸动态导入也有类似边界。如果构建产物里还留有裸包名，Doctor 会报告 `IMPORT_SPECIFIER_UNRESOLVED` 警告，因为它无法确认 Chrome 是否能解析该包名。请确认依赖已被打包，或在目标扩展运行环境中确实可解析。相对路径动态导入仍会按输出文件进行检查。
 
 ```bash
 pnpm exec vitest run packages/vite-plugin-chrome-extension/test/doctor.vitest.ts

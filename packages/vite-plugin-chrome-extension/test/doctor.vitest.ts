@@ -440,6 +440,27 @@ describe('Extension Doctor public contract', () => {
     expect((await diagnose(item)).ok).toBe(true)
   })
 
+  it('does not treat Node builtins as missing extension files and warns on unresolved bare dynamic imports', async () => {
+    const item = await fixture({ action: { default_popup: 'popup.html' } })
+    await fs.writeFile(path.join(item.dist, 'popup.html'), '<script type="module" src="popup.js"></script><link rel="stylesheet" href="missing.css">')
+    await fs.writeFile(path.join(item.dist, 'style.css'), 'body { background: url(module); }')
+    await fs.writeFile(path.join(item.dist, 'popup.js'), `import("module"); import("worker_threads"); import("node:worker_threads"); import("some-package/wasm"); import("./missing.js");`)
+    const report = await diagnose(item)
+    expect(report.issues.filter((issue) => issue.code === 'RESOURCE_MISSING').map((issue) => issue.message)).toEqual([
+      expect.stringContaining('missing.css'),
+      expect.stringContaining('./missing.js'),
+      expect.stringContaining('"module" referenced by style.css'),
+    ])
+    expect(report.issues.filter((issue) => issue.code === 'IMPORT_SPECIFIER_UNRESOLVED')).toMatchObject([
+      { level: 'warning', file: 'popup.js', message: expect.stringContaining('some-package/wasm') },
+    ])
+    const worker = await fixture({ background: { service_worker: 'worker.js', type: 'module' } })
+    await fs.writeFile(path.join(worker.dist, 'worker.js'), `import("module"); import("worker_threads");`)
+    const workerReport = await diagnose(worker)
+    expect(workerReport.issues.filter((issue) => issue.code === 'SERVICE_WORKER_DYNAMIC_IMPORT')).toHaveLength(1)
+    expect(workerReport.issues.some((issue) => issue.code === 'RESOURCE_MISSING')).toBe(false)
+  })
+
   it('reports WAR wildcard patterns with zero matching files', async () => {
     const item = await fixture({ web_accessible_resources: [{ resources: ['assets/*.png'], matches: ['https://example.com/*'] }] })
     failure(await diagnose(item), /assets\/\*\.png|web_accessible_resources/i)

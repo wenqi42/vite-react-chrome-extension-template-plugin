@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from "node:fs/promises";
+import { builtinModules } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "@babel/parser";
@@ -38,6 +39,7 @@ export interface DoctorReport {
 }
 const object = (value: unknown): value is Record<string, any> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
+const nodeBuiltinSpecifiers = new Set(builtinModules);
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 const errorMessage = (value: unknown) => value instanceof Error ? value.message : String(value);
@@ -72,7 +74,7 @@ function existsReference(reference: string, owner: string, files: Set<string>) {
   const pattern = normalized.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*");
   return [...files].some((file) => new RegExp(`^${pattern}$`).test(file));
 }
-type ModuleImports = { dependencies: Set<string>; dynamic: boolean };
+type ModuleImports = { dependencies: Set<string>; dynamic: boolean; bareDynamicImports: Set<string> };
 
 function sourceReferences(code: string, file: string, modules: Map<string, ModuleImports>): string[] {
   if (/\.html?$/i.test(file)) {
@@ -84,7 +86,7 @@ function sourceReferences(code: string, file: string, modules: Map<string, Modul
   if (!/\.[cm]?js$/i.test(file)) return [];
   const ast = parse(code, { sourceType: "unambiguous", allowReturnOutsideFunction: true });
   const refs = new Set<string>();
-  const imports: ModuleImports = { dependencies: new Set(), dynamic: false };
+  const imports: ModuleImports = { dependencies: new Set(), dynamic: false, bareDynamicImports: new Set() };
   modules.set(file, imports);
   const dependency = (source: string) => {
     refs.add(source);
@@ -97,7 +99,13 @@ function sourceReferences(code: string, file: string, modules: Map<string, Modul
     if (value.type === "ImportExpression" || (value.type === "CallExpression" && value.callee.type === "Import")) {
       imports.dynamic = true;
       const source = value.source ?? value.arguments?.[0];
-      if (source?.type === "StringLiteral") refs.add(source.value);
+      if (source?.type === "StringLiteral") {
+        const specifier: string = source.value;
+        if (!nodeBuiltinSpecifiers.has(specifier) && localReference(specifier) !== null) {
+          if (/^(?:\/|\.\.?\/)/.test(specifier)) refs.add(specifier);
+          else imports.bareDynamicImports.add(specifier);
+        }
+      }
     }
     if (value.type === "CallExpression" && value.callee.name === "importScripts") {
       for (const argument of value.arguments) if (argument.type === "StringLiteral") dependency(argument.value);
@@ -215,6 +223,12 @@ export async function diagnoseExtension(options: DoctorOptions = {}): Promise<Do
       try {
         for (const reference of sourceReferences(await fs.readFile(path.join(dist, file), "utf8"), file, modules)) {
           if (!existsReference(reference, file, files)) issue("RESOURCE_MISSING", "error", `Missing resource "${reference}" referenced by ${file}.`, "Correct the relative URL or include the referenced file.", { file });
+        }
+        for (const specifier of modules.get(file)?.bareDynamicImports ?? []) {
+          issue("IMPORT_SPECIFIER_UNRESOLVED", "warning",
+            `Cannot verify bare dynamic import "${specifier}" in ${file}.`,
+            "Ensure the browser can resolve this specifier or that the import is never executed in an extension context.",
+            { file });
         }
       } catch (error) {
         issue("SOURCE_INVALID", "error", `Cannot inspect ${file}: ${errorMessage(error)}`, "Correct the generated JavaScript syntax and rebuild.", { file });
