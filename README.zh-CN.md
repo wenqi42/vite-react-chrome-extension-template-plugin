@@ -2,15 +2,86 @@
 
 **中文** · [English](https://github.com/wenqi42/vite-react-chrome-extension-template-plugin/blob/master/README.md)
 
-**Write less manifest.**
+[![plugin](https://img.shields.io/npm/v/@vite-react-chrome-extension/plugin?label=plugin&style=flat-square&color=0ea5e9)](https://www.npmjs.com/package/@vite-react-chrome-extension/plugin)
+[![template](https://img.shields.io/npm/v/@vite-react-chrome-extension/template?label=template&style=flat-square&color=0ea5e9)](https://www.npmjs.com/package/@vite-react-chrome-extension/template)
+[![skills](https://img.shields.io/npm/v/@vite-react-chrome-extension/skills?label=skills&style=flat-square&color=8b5cf6)](https://www.npmjs.com/package/@vite-react-chrome-extension/skills)
+[![CI](https://github.com/wenqi42/vite-react-chrome-extension-template-plugin/actions/workflows/acceptance.yml/badge.svg?branch=master)](https://github.com/wenqi42/vite-react-chrome-extension-template-plugin/actions/workflows/acceptance.yml)
+[![Vite](https://img.shields.io/badge/Vite-5%20%7C%206%20%7C%207-646CFF?style=flat-square&logo=vite&logoColor=white)](https://vite.dev/)
+[![Manifest V3](https://img.shields.io/badge/Manifest-V3-22c55e?style=flat-square)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3)
 
-基于 Vite 的 Chrome 扩展开发脚手架，内置 React + TypeScript 模板，自动推导常用权限、解析脚本路径，写更少的 Manifest 配置。
+**Write less manifest.** 少写 Manifest，把时间留给功能。
 
-**已经有 Vite 项目？** [把现有的 `index.html` 用作扩展弹窗](#接入现有-vite-项目)，保留原来的目录、组件和框架插件。
+Vite 5 / 6 / 7 的 Chrome MV3 开发脚手架：自动发现页面入口、从 `chrome.*` 调用推导权限、改写脚本路径。内置 React + TypeScript 模板、Content Script HMR、Doctor 诊断，以及给 AI 编程助手的 Agent Skills。
 
-[在线示例与文档](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/) · [接入已有项目](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/guide/#existing-popup) · [React 示例](examples/basic-extension) · [原生 DOM 示例](examples/vanilla-extension)
+[![快速开始](https://img.shields.io/badge/%E5%BF%AB%E9%80%9F%E5%BC%80%E5%A7%8B-0ea5e9?style=for-the-badge&logo=vite&logoColor=white)](#快速开始)
+[![接入已有 Vite 项目](https://img.shields.io/badge/%E6%8E%A5%E5%85%A5%E5%B7%B2%E6%9C%89%20Vite%20%E9%A1%B9%E7%9B%AE-1e293b?style=for-the-badge)](#接入现有-vite-项目)
+[![AI 助手 Skills](https://img.shields.io/badge/AI%20%E5%8A%A9%E6%89%8B%20Skills-8b5cf6?style=for-the-badge)](packages/skills/README.md)
 
-**[v0.2.0 发布说明与迁移示例](docs/releases/v0.2.0.zh-CN.md)** · 静态脚本可以直接放进 `modules/contentScripts/`。旧项目请把 `contentScripts` 数组移到 `manifest.content_scripts`。
+[![动图演示：Write less manifest，代码和目录变成 Chrome MV3 扩展](site/public/hero-demo.gif)](site/public/hero-demo.mp4)
+
+**已经有 Vite 项目？** 把现有的 `index.html` 用作扩展弹窗，保留原来的目录、组件和框架插件。[接入现有项目 →](#接入现有-vite-项目)
+
+[文档与指南](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/) · [示例](examples/README.md) · [v0.2 发布说明](docs/releases/v0.2.0.zh-CN.md)
+
+## 构建替你写的，不止 manifest.json
+
+| 你写下 | 构建补上 |
+| --- | --- |
+| `modules/` 下的页面目录 | `action`、`options_ui`、`side_panel`、`devtools_page` |
+| `chrome.storage.local` | `permissions: ["storage"]` |
+| `chrome.scripting.executeScript({ files: ['./reader.ts'] })` | 编译 `reader.ts`，把引用改写为实际输出路径 |
+
+`pnpm run doctor` 会列出权限来源和缺失资源；加 `--cdp` 还能检查已加载扩展的 worker / page 错误。
+
+**页面跟着文件走，权限跟着调用走，脚本跟着引用走。** 需要精确控制时，`manifest` 仍然是最后一层；显式权限会与推导出的权限合并，主机权限、`activeTab` 和 `nativeMessaging` 仍需显式声明。
+
+> **和 CRXJS 的关系：** [CRXJS](https://github.com/crxjs/chrome-extension-tools) 是成熟的 manifest-first 方案；这个项目押注目录/代码优先，把权限来源、诊断和 Agent Skills 放在主路径上。想要生态成熟、manifest 驱动的体验，CRXJS 仍然是很好的选择；想少写配置、让构建替你推导，可以试试这里。
+
+[查看完整字段与示例 →](#构建替你写了什么)
+
+## 快速开始
+
+```bash
+pnpm dlx @vite-react-chrome-extension/template create my-extension
+cd my-extension
+pnpm install
+pnpm run dev
+```
+
+按提示选择样式和工具。首次构建后，在 `chrome://extensions` 开启开发者模式，点「加载已解压的扩展程序」，选择 `my-extension/dist`。把 `modules/popup/index.tsx` 里的 `Vite + React + Chrome` 改成项目名，保存后重新打开弹窗。
+
+<img src="site/public/popup-zh.png" alt="修改后的 my-extension 弹窗，显示扩展已就绪和阅读扩展文档按钮" width="360">
+
+发布前停止开发服务器，重新构建并检查产物。
+
+```bash
+pnpm run build
+pnpm run doctor
+```
+
+如果 pnpm 项目在 `vite.config.ts` 报 `chunk` 或 `asset` 隐式 `any`，尝试 `pnpm exec tsc --noEmit --preserveSymlinks false`。若通过，将 `tsconfig.json` 的 `compilerOptions.preserveSymlinks` 改为 `false` 再构建。
+
+## 给 AI 编程助手的 Skills
+
+Manifest 字段不该靠猜。给它一份知道规则的 skill。
+
+仓库带两份可以直接交给编程助手的 Agent Skills：
+
+- `chrome-extension-create`：创建新项目、选择工具链、检查生成结果。
+- `chrome-extension-plugin`：给现有 Vite 项目接入插件，配置页面、权限和脚本，诊断构建。
+
+```bash
+pnpm add -D @vite-react-chrome-extension/skills
+```
+
+把 `node_modules/@vite-react-chrome-extension/skills/chrome-extension-plugin` 复制到助手的 skills 目录，或直接把 `SKILL.md` 交给它：
+
+```text
+Read node_modules/@vite-react-chrome-extension/skills/chrome-extension-plugin/SKILL.md
+and follow it to add @vite-react-chrome-extension/plugin to this project.
+```
+
+Skills 的版本应与 plugin、template 对齐。[完整说明 →](packages/skills/README.md)
 
 ## 构建替你写了什么
 
@@ -66,28 +137,6 @@ function saveTheme() {
 静态脚本默认匹配所有 HTTP 和 HTTPS 网站。用 `allResourceMatch` 统一指定网站，或在 `manifest.content_scripts` 里逐条配置。发布前请[检查匹配范围](#内容脚本放在哪里)。
 
 脚手架生成 React + TypeScript 项目。构建插件可单独安装，支持 Vite 5、6、7，目标是 Chrome Manifest V3。目前没有 Firefox 构建目标，扩展页面刷新时会重置页面状态。
-
-## 快速开始
-
-```bash
-pnpm dlx @vite-react-chrome-extension/template create my-extension
-cd my-extension
-pnpm install
-pnpm run dev
-```
-
-按提示选择样式和工具。首次构建后，在 `chrome://extensions` 开启开发者模式，点「加载已解压的扩展程序」，选择 `my-extension/dist`。把 `modules/popup/index.tsx` 里的 `Vite + React + Chrome` 改成项目名，保存后重新打开弹窗。
-
-<img src="site/public/popup-zh.png" alt="修改后的 my-extension 弹窗，显示扩展已就绪和阅读扩展文档按钮" width="360">
-
-发布前停止开发服务器，重新构建并检查产物。
-
-```bash
-pnpm run build
-pnpm run doctor
-```
-
-如果 pnpm 项目在 `vite.config.ts` 报 `chunk` 或 `asset` 隐式 `any`，尝试 `pnpm exec tsc --noEmit --preserveSymlinks false`。若通过，将 `tsconfig.json` 的 `compilerOptions.preserveSymlinks` 改为 `false` 再构建。
 
 ## 创建模板
 
@@ -484,7 +533,7 @@ docs/                                   能力、兼容性和验收文档
 - [插件接入 Skill](packages/skills/chrome-extension-plugin/SKILL.md)
 - [模板创建 Skill](packages/skills/chrome-extension-create/SKILL.md)
 - [能力路线图](docs/feature-roadmap.md)
-- 本项目在部分 Manifest 驱动构建和开发体验上参考了 CRXJS，同时保留自己的权限推导、Tailwind、Doctor、HMR 和 CLI 能力。
+- 本项目在部分 Manifest 驱动构建和开发体验上参考了 [CRXJS](https://github.com/crxjs/chrome-extension-tools)，同时保留自己的权限推导、Tailwind、Doctor、HMR 和 CLI 能力。
 - [验收矩阵](docs/acceptance-matrix.md)
 - [自动 reload 说明](docs/features/case-06-extension-auto-reload.md)
 - [Content script 边界](docs/features/case-07-content-reload-boundaries.md)

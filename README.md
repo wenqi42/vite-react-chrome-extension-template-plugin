@@ -2,15 +2,86 @@
 
 **English** · [简体中文](https://github.com/wenqi42/vite-react-chrome-extension-template-plugin/blob/master/README.zh-CN.md)
 
-**Write less manifest.**
+[![plugin](https://img.shields.io/npm/v/@vite-react-chrome-extension/plugin?label=plugin&style=flat-square&color=0ea5e9)](https://www.npmjs.com/package/@vite-react-chrome-extension/plugin)
+[![template](https://img.shields.io/npm/v/@vite-react-chrome-extension/template?label=template&style=flat-square&color=0ea5e9)](https://www.npmjs.com/package/@vite-react-chrome-extension/template)
+[![skills](https://img.shields.io/npm/v/@vite-react-chrome-extension/skills?label=skills&style=flat-square&color=8b5cf6)](https://www.npmjs.com/package/@vite-react-chrome-extension/skills)
+[![CI](https://github.com/wenqi42/vite-react-chrome-extension-template-plugin/actions/workflows/acceptance.yml/badge.svg?branch=master)](https://github.com/wenqi42/vite-react-chrome-extension-template-plugin/actions/workflows/acceptance.yml)
+[![Vite](https://img.shields.io/badge/Vite-5%20%7C%206%20%7C%207-646CFF?style=flat-square&logo=vite&logoColor=white)](https://vite.dev/)
+[![Manifest V3](https://img.shields.io/badge/Manifest-V3-22c55e?style=flat-square)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3)
 
-A Vite starter for Chrome extensions with a React and TypeScript template, automatic permission inference and script path resolution.
+**Write less manifest.** Spend the time on features.
 
-**Already using Vite?** [Use your existing `index.html` as the extension popup](#add-it-to-an-existing-vite-project) and keep your folders, components and framework plugins.
+A Vite 5 / 6 / 7 toolkit for Chrome MV3 extensions: automatic page discovery, permission inference from `chrome.*` calls, and script path rewriting. Ships with a React + TypeScript template, content-script HMR, Doctor diagnostics, and Agent Skills for coding assistants.
 
-[Docs and examples](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/) · [Existing Vite project](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/guide/#existing-popup) · [React example](examples/basic-extension) · [Plain DOM example](examples/vanilla-extension)
+[![Quick start](https://img.shields.io/badge/Quick%20start-0ea5e9?style=for-the-badge&logo=vite&logoColor=white)](#quick-start)
+[![Add to existing Vite](https://img.shields.io/badge/Add%20to%20existing%20Vite-1e293b?style=for-the-badge)](#add-it-to-an-existing-vite-project)
+[![AI agent skills](https://img.shields.io/badge/AI%20agent%20skills-8b5cf6?style=for-the-badge)](packages/skills/README.md)
 
-**[v0.2.0 release notes and migration](docs/releases/v0.2.0.md)** · Put static scripts in `modules/contentScripts/` or move your old `contentScripts` array to `manifest.content_scripts`.
+[![Animated demo: Write less manifest — code and folders become a Chrome MV3 extension](site/public/hero-demo.gif)](site/public/hero-demo.mp4)
+
+**Already have a Vite project?** Use your existing `index.html` as the extension popup and keep your folders, components and framework plugins. [Add it to your project →](#add-it-to-an-existing-vite-project)
+
+[Docs and guides](https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/en/) · [Examples](examples/README.md) · [v0.2 release notes](docs/releases/v0.2.0.md)
+
+## The build writes more than manifest.json
+
+| You write | The build fills in |
+| --- | --- |
+| Page folders under `modules/` | `action`, `options_ui`, `side_panel`, `devtools_page` |
+| `chrome.storage.local` | `permissions: ["storage"]` |
+| `chrome.scripting.executeScript({ files: ['./reader.ts'] })` | Compiles `reader.ts` and rewrites the reference to the emitted path |
+
+`pnpm run doctor` shows permission provenance and missing resources. Add `--cdp` to inspect worker / page errors from a loaded extension.
+
+**Pages follow files. Permissions follow calls. Scripts follow references.** When you need precision, `manifest` remains the final layer; explicit permissions merge with inferred ones, and host permissions, `activeTab` and `nativeMessaging` still stay explicit.
+
+> **Where CRXJS fits:** [CRXJS](https://github.com/crxjs/chrome-extension-tools) is the mature, manifest-first route; this project bets on folders and code driving more of the manifest, with permission provenance, diagnostics and Agent Skills on the main path. If you want a well-established, manifest-driven setup, CRXJS remains a strong choice. If you want to write less manifest and let the build infer, this project is for you.
+
+[See the full field reference and examples →](#what-the-build-writes-for-you)
+
+## Quick start
+
+```bash
+pnpm dlx @vite-react-chrome-extension/template create my-extension
+cd my-extension
+pnpm install
+pnpm run dev
+```
+
+Choose your tools and styles at the prompts. After the first build, open `chrome://extensions`, enable Developer mode and select **Load unpacked**. Choose `my-extension/dist`. Replace `Vite + React + Chrome` in `modules/popup/index.tsx` with your project name, save and reopen the popup.
+
+<img src="site/public/popup-en.png" alt="The edited my-extension popup with the extension ready message and a link to the extension docs" width="360">
+
+Before publishing, stop the dev server and check a fresh production build.
+
+```bash
+pnpm run build
+pnpm run doctor
+```
+
+If a pnpm project reports implicit `any` for `chunk` or `asset` in `vite.config.ts`, try `pnpm exec tsc --noEmit --preserveSymlinks false`. If that passes, set `compilerOptions.preserveSymlinks` to `false` in `tsconfig.json` and rebuild.
+
+## Built for AI agents
+
+Manifest fields should not be guessed. Give the assistant a skill that knows the rules.
+
+The repository ships two Agent Skills you can hand to a coding assistant:
+
+- `chrome-extension-create` — create a project, choose tooling, and check the generated result.
+- `chrome-extension-plugin` — add the plugin to an existing Vite project, configure pages, permissions and scripts, and diagnose builds.
+
+```bash
+pnpm add -D @vite-react-chrome-extension/skills
+```
+
+Copy `node_modules/@vite-react-chrome-extension/skills/chrome-extension-plugin` into your assistant's skills directory, or point it at the `SKILL.md` directly:
+
+```text
+Read node_modules/@vite-react-chrome-extension/skills/chrome-extension-plugin/SKILL.md
+and follow it to add @vite-react-chrome-extension/plugin to this project.
+```
+
+Keep the skills version aligned with plugin and template. [Full guide →](packages/skills/README.md)
 
 ## What the build writes for you
 
@@ -66,28 +137,6 @@ Set the extension name, version and host permissions in `manifest`. Declare `act
 Static scripts default to all HTTP and HTTPS sites. Use `allResourceMatch` for one shared scope or `manifest.content_scripts` for separate rules. [Check the matching rules](#where-to-put-content-scripts) before shipping.
 
 The starter generates a React and TypeScript project. The standalone plugin works with other frameworks and Vite 5, 6 or 7. It targets Chrome Manifest V3. There is no Firefox target, and extension page reloads reset page state.
-
-## Quick start
-
-```bash
-pnpm dlx @vite-react-chrome-extension/template create my-extension
-cd my-extension
-pnpm install
-pnpm run dev
-```
-
-Choose your tools and styles at the prompts. After the first build, open `chrome://extensions`, enable Developer mode and select **Load unpacked**. Choose `my-extension/dist`. Replace `Vite + React + Chrome` in `modules/popup/index.tsx` with your project name, save and reopen the popup.
-
-<img src="site/public/popup-en.png" alt="The edited my-extension popup with the extension ready message and a link to the extension docs" width="360">
-
-Before publishing, stop the dev server and check a fresh production build.
-
-```bash
-pnpm run build
-pnpm run doctor
-```
-
-If a pnpm project reports implicit `any` for `chunk` or `asset` in `vite.config.ts`, try `pnpm exec tsc --noEmit --preserveSymlinks false`. If that passes, set `compilerOptions.preserveSymlinks` to `false` in `tsconfig.json` and rebuild.
 
 ## Template
 
@@ -484,7 +533,7 @@ docs/                                   capability, compatibility and acceptance
 - [Plugin skill](packages/skills/chrome-extension-plugin/SKILL.md)
 - [Create skill](packages/skills/chrome-extension-create/SKILL.md)
 - [Roadmap](docs/feature-roadmap.md)
-- Parts of the Manifest-driven build and development experience follow CRXJS, while permission inference, Tailwind, Doctor, HMR and the CLI are this project's own.
+- Parts of the Manifest-driven build and development experience follow [CRXJS](https://github.com/crxjs/chrome-extension-tools), while permission inference, Tailwind, Doctor, HMR and the CLI are this project's own.
 - [Acceptance matrix](docs/acceptance-matrix.md)
 - [Auto reload](docs/features/case-06-extension-auto-reload.md)
 - [Content-script boundaries](docs/features/case-07-content-reload-boundaries.md)
