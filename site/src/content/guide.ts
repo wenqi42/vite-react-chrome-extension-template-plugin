@@ -134,8 +134,8 @@ function buildGuide(lang: Lang): DocsContent {
   const t = (zh: string, en: string) => lang === 'zh' ? zh : en
   return {
     meta: {
-      title: t('创建 Chrome 扩展或接入 Vite | Vite React Chrome Extension', 'Start a Chrome extension or add the plugin to Vite | Vite React Chrome Extension'),
-      description: t('创建 React 扩展，把已有 Vite 页面用作弹窗，或点击扩展图标注入阅读模式脚本。', 'Start a React extension, use an existing Vite page as the popup or inject a reader script on a toolbar click.'),
+      title: t('创建 Chrome 扩展或接入 Vite | Vite React Chrome Extension', 'Chrome Extension Guide: Vite + React MV3 | Vite React Chrome Extension'),
+      description: t('Chrome MV3 使用指南：从 React + TypeScript 模板创建 Vite 扩展，把已有 Vite 页面用作弹窗，或点击扩展图标注入阅读模式脚本。', 'Chrome MV3 guide: create a Vite + React extension, reuse an existing Vite page as the popup, or inject a reader script on a toolbar click.'),
     },
     eyebrow: 'Chrome MV3',
     title: t('使用指南', 'Getting started'),

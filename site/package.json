@@ -12,6 +12,7 @@
     "deploy": "pnpm run build && gh-pages -d dist"
   },
   "dependencies": {
+    "@astrojs/sitemap": "3.7.8",
     "astro": "^7.3.8",
     "motion": "^15.0.2"
   },

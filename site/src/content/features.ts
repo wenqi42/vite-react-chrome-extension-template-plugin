@@ -72,7 +72,7 @@ export const features: Record<Lang, DocsContent> = {
   zh: {
     meta: {
       title: 'Manifest、权限与脚本构建 | Vite React Chrome Extension',
-      description: '查看 Chrome 扩展如何从项目目录和 Chrome API 用法生成 Manifest，了解内容脚本构建、热更新和权限来源。',
+      description: '了解 Chrome MV3 扩展的构建细节：从页面目录和 chrome.* API 调用生成 manifest.json，涵盖内容脚本、HMR、权限来源与 Doctor 诊断。',
     },
     eyebrow: 'Chrome MV3',
     title: '扩展是怎么打包的',
@@ -390,7 +390,7 @@ export const features: Record<Lang, DocsContent> = {
   en: {
     meta: {
       title: 'Manifest, permissions and script builds | Vite React Chrome Extension',
-      description: 'See how a Chrome extension build fills in the Manifest from page folders and API usage. Explore content scripts, HMR and permission sources.',
+      description: 'See how a Chrome MV3 build fills in manifest.json from page folders and chrome.* API calls, with content scripts, HMR, permission sources and Doctor.',
     },
     eyebrow: 'Chrome MV3',
     title: 'How the build works',

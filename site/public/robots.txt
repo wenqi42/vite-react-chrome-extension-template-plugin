@@ -1,0 +1,5 @@
+# Crawl rules for the Vite React Chrome Extension documentation site.
+User-agent: *
+Allow: /
+
+Sitemap: https://wenqi42.github.io/vite-react-chrome-extension-template-plugin/sitemap-index.xml
